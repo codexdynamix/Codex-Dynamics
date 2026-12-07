@@ -22,6 +22,7 @@ export default function ClientManagementTable({
   onEnterPortal,
   onEditClient,
   onMoveToBin,
+  onCopyClientId,
   page,
   totalPages,
   onPageChange,
@@ -69,17 +70,19 @@ export default function ClientManagementTable({
                     </td>
                     <td className="crm-inline-93c6e1d4bb">
                       <div className="crm-inline-9023e926fd">
-                        <span className="crm-inline-fc24c65864">{client.id ? client.id.slice(0, 6) : '-'}</span>
+                        <span className="crm-inline-fc24c65864">{client.id ? `${client.id.slice(0, 6)}…` : '-'}</span>
                         {client.id && (
                           <button
-                            title={client.id}
+                            type="button"
+                            title="Copy full client ID"
+                            aria-label="Copy full client ID"
                             onClick={(event) => {
                               event.stopPropagation();
-                              navigator.clipboard.writeText(client.id);
+                              onCopyClientId(client.id);
                             }}
-                            className="crm-inline-ccd1cf626f"
+                            className="crm-super-admin-btn crm-super-admin-btn-small"
                           >
-                            <i className="fas fa-copy crm-inline-e9e0e4af65" />
+                            Copy ID
                           </button>
                         )}
                       </div>

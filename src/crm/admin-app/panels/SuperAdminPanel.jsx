@@ -163,6 +163,16 @@ function AllClientsTable({ data, currentUser, setData, setClientAssignment, show
     }
   };
 
+  const handleCopyClientId = async (clientId) => {
+    try {
+      await navigator.clipboard.writeText(clientId);
+      showNotification('Client ID copied to clipboard.');
+    } catch (error) {
+      console.error('[SuperAdminPanel] Failed to copy client ID.', error);
+      showNotification('Could not copy client ID. Please copy it manually.');
+    }
+  };
+
   const handleQuickAssign = (client) => {
     const agentId = quickAssignAgentId || null;
     let officeId = null;
@@ -1185,15 +1195,17 @@ function AllClientsTable({ data, currentUser, setData, setClientAssignment, show
                       <td className="crm-inline-93c6e1d4bb">
                         <div className="crm-inline-9023e926fd">
                           <span className="crm-inline-fc24c65864">
-                            {client.id ? client.id.slice(0, 6) : '-'}
+                            {client.id ? `${client.id.slice(0, 6)}…` : '-'}
                           </span>
                           {client.id && (
                             <button
-                              title={client.id}
-                              onClick={() => navigator.clipboard.writeText(client.id)}
-                              className="crm-inline-ccd1cf626f"
+                              type="button"
+                              title="Copy full client ID"
+                              aria-label="Copy full client ID"
+                              onClick={() => handleCopyClientId(client.id)}
+                              className="crm-super-admin-btn crm-super-admin-btn-small"
                             >
-                              <i className="fas fa-copy crm-inline-e9e0e4af65" ></i>
+                              Copy ID
                             </button>
                           )}
                         </div>
@@ -1566,6 +1578,7 @@ function AllClientsTable({ data, currentUser, setData, setClientAssignment, show
             onEnterPortal={enterClientAccount}
             onEditClient={openEditClient}
             onMoveToBin={deleteClient}
+            onCopyClientId={handleCopyClientId}
             page={page}
             totalPages={totalPages}
             onPageChange={setPage}
