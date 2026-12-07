@@ -467,6 +467,10 @@ function App() {
     return initialData;
   });
   const [notification, setNotification] = useState('');
+  const showNotification = useCallback((message) => {
+    setNotification(message);
+    setTimeout(() => setNotification(''), 3000);
+  }, []);
   const [appLoaded, setAppLoaded] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
   const lastClientCreateAt = useRef(0);
@@ -714,11 +718,6 @@ function App() {
       </div>
     );
   }
-
-  const showNotification = useCallback((message) => {
-    setNotification(message);
-    setTimeout(() => setNotification(''), 3000);
-  }, []);
 
   /**
    * Called by a login component after a successful real-backend auth.
