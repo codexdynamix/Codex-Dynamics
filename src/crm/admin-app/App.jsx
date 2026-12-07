@@ -282,7 +282,7 @@ function RolePage({ data, dataLoading, role, setClientAssignment, assignOfficeMa
           <Routes>
             <Route
               path="client/:clientId"
-              element={<ClientProfilePage role={role} viewingUser={user} data={data} setData={setData} updateClient={updateClient} canManageClientSecurity={canManageClientSecurity} showNotification={showNotification} />}
+              element={<ClientProfilePage role={role} viewingUser={user} data={data} dataLoading={dataLoading} setData={setData} updateClient={updateClient} canManageClientSecurity={canManageClientSecurity} showNotification={showNotification} />}
             />
             <Route
               path="staff/:staffId"
@@ -478,15 +478,31 @@ function App() {
     try {
       const storedProfile = getStoredAdminProfile();
       const isSuperAdmin = storedProfile?.role === ROLE.SUPER_ADMIN;
-      const [offices, teams, liveResult, staffRows] = await Promise.all([
+      const [officesResult, teamsResult, liveResult, staffRowsResult] = await Promise.allSettled([
         listOffices(),
         listTeams(),
         listClients({ limit: 20, offset: 0, fields: 'table' }),
         listStaff(),
       ]);
+      if (liveResult.status === 'rejected') throw liveResult.reason;
+
+      for (const [label, result] of [
+        ['offices', officesResult],
+        ['teams', teamsResult],
+        ['staff', staffRowsResult],
+      ]) {
+        if (result.status === 'rejected') {
+          console.warn(`[App] failed to load ${label}`, result.reason);
+        }
+      }
+
+      const offices = officesResult.status === 'fulfilled' ? officesResult.value : null;
+      const teams = teamsResult.status === 'fulfilled' ? teamsResult.value : null;
+      const staffRows = staffRowsResult.status === 'fulfilled' ? staffRowsResult.value : null;
+      const liveClients = liveResult.value;
 
       if (clientsRequestStartedAt >= lastClientCreateAt.current) {
-        firstPageClientIds.current = new Set((liveResult.clients || []).map((client) => client.id));
+        firstPageClientIds.current = new Set((liveClients.clients || []).map((client) => client.id));
       }
       setData((prev) => {
         const storedProfile = getStoredAdminProfile();
@@ -494,20 +510,21 @@ function App() {
           ? prev.users.find((u) => u.id === storedProfile.id)
           : null;
 
-        let mergedUsers = staffRows;
+        const mergedTeams = teams ?? prev.teams;
+        let mergedUsers = staffRows ?? prev.users;
         if (sessionAdmin && !mergedUsers.some((u) => u.id === sessionAdmin.id)) {
           mergedUsers = [...mergedUsers, sessionAdmin];
         }
 
         const normalizedClients = clientsRequestStartedAt < lastClientCreateAt.current
           ? prev.clients
-          : (liveResult.clients || []).map((client) =>
-              normalizeClientAssignment(client, mergedUsers, teams)
+          : (liveClients.clients || []).map((client) =>
+              normalizeClientAssignment(client, mergedUsers, mergedTeams)
             );
         return {
           ...prev,
-          offices,
-          teams,
+          offices: offices ?? prev.offices,
+          teams: mergedTeams,
           clients: normalizedClients,
           deletedClients: prev.deletedClients || [],
           recycleBin: prev.recycleBin || [],
@@ -698,10 +715,10 @@ function App() {
     );
   }
 
-  const showNotification = (message) => {
+  const showNotification = useCallback((message) => {
     setNotification(message);
     setTimeout(() => setNotification(''), 3000);
-  };
+  }, []);
 
   /**
    * Called by a login component after a successful real-backend auth.

@@ -593,7 +593,7 @@ function AgentPanel({ data, currentUser, setData, setUserLoginState, createClien
   );
 }
 
-function ClientProfilePage({ role, viewingUser, data, setData, updateClient, canManageClientSecurity, showNotification }) {
+function ClientProfilePage({ role, viewingUser, data, dataLoading, setData, updateClient, canManageClientSecurity, showNotification }) {
   const { clientId } = useParams();
   const currentUser = viewingUser;
   const isSuperAdmin = currentUser?.role === ROLE.SUPER_ADMIN;
@@ -604,6 +604,8 @@ function ClientProfilePage({ role, viewingUser, data, setData, updateClient, can
   const clientSummary = visibleClients.find((l) => l.id === clientId);
   const [fullProfileClient, setFullProfileClient] = useState(null);
   const client = fullProfileClient?.id === clientId ? fullProfileClient : clientSummary;
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState('');
   const clientSecurityRef = useRef(null);
   const [profileSectionPermissions, setProfileSectionPermissions] = useState({});
   const [profilePermissionsError, setProfilePermissionsError] = useState('');
@@ -642,22 +644,54 @@ function ClientProfilePage({ role, viewingUser, data, setData, updateClient, can
   const [registeredDateInput, setRegisteredDateInput] = useState('');
 
   useEffect(() => {
-    if (!clientId || !clientSummary) return undefined;
+    if (!clientId) {
+      setProfileLoading(false);
+      setProfileLoadError('');
+      return undefined;
+    }
+    if (fullProfileClient?.id === clientId) {
+      setProfileLoading(false);
+      return undefined;
+    }
+    if (!clientSummary && !isSuperAdmin) {
+      setProfileLoading(dataLoading);
+      setProfileLoadError('');
+      return undefined;
+    }
+
     let active = true;
+    setProfileLoading(true);
+    setProfileLoadError('');
     fetchClientById(clientId)
       .then((fullClient) => {
-        if (!active || !fullClient) return;
+        if (!active) return;
+        if (!fullClient || fullClient.isBin || fullClient.deletedAt) {
+          setFullProfileClient(null);
+          return;
+        }
         setFullProfileClient(fullClient);
-        setData((prev) => ({
-          ...prev,
-          clients: prev.clients.map((item) => item.id === fullClient.id ? { ...item, ...fullClient } : item),
-        }));
+        setData((prev) => {
+          const exists = prev.clients.some((item) => item.id === fullClient.id);
+          return {
+            ...prev,
+            clients: exists
+              ? prev.clients.map((item) => item.id === fullClient.id ? { ...item, ...fullClient } : item)
+              : isSuperAdmin ? [...prev.clients, fullClient] : prev.clients,
+          };
+        });
       })
       .catch((error) => {
-        if (active) showNotification(error?.message || 'Could not load full client profile.');
+        if (active) {
+          const message = error?.message || 'Could not load full client profile.';
+          setProfileLoadError(message);
+          showNotification(message);
+        }
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
       });
     return () => { active = false; };
-  }, [clientId, clientSummary?.id]);
+  }, [clientId, clientSummary?.id, dataLoading, fullProfileClient?.id, isSuperAdmin, setData, showNotification]);
 
   useEffect(() => {
     if (client) {
@@ -910,8 +944,12 @@ function ClientProfilePage({ role, viewingUser, data, setData, updateClient, can
   if (!client) {
     return (
       <div className="crm-card">
-        <h2>Client Not Found</h2>
-        <p>This client either does not exist or is not available to this admin.</p>
+        <h2>{profileLoading ? 'Loading Client Profile' : profileLoadError ? 'Unable to Load Client' : 'Client Not Found'}</h2>
+        <p>
+          {profileLoading
+            ? 'Please wait while the client profile loads.'
+            : profileLoadError || 'This client either does not exist or is not available to this admin.'}
+        </p>
         <button className="crm-small-btn" onClick={() => navigate(workspacePath)}>Back to clients</button>
       </div>
     );

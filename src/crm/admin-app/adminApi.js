@@ -1179,6 +1179,7 @@ function mapClientRow(l) {
       }
     })(),
     deletedAt:          l.deleted_at || l.deletedAt || null,
+    isBin:              Boolean(Number(l.is_bin ?? l.isBin)),
     createdAt:          l.created_at || l.createdAt,
     updatedAt:          l.updated_at || l.updatedAt,
     company:            l.company || '',
@@ -1307,7 +1308,7 @@ export async function createClientApi(updates) {
 }
 
 export async function fetchClientById(clientId) {
-  const res = await adminFetch(`/api/admin/clients/${clientId}`);
+  const res = await adminFetch(`/api/admin/clients/${encodeURIComponent(clientId)}`);
   return mapClientRow(res.client);
 }
 
