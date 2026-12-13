@@ -471,12 +471,20 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
                 </div>
               </div>
 
-              {/* Remittance Information */}
-              <div className="p-4 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-xs space-y-1">
-                <div className="font-semibold text-[#1D1D1F] dark:text-white">Bank Remittance Instructions:</div>
-                <div className="text-[#86868B]">Bank: Barclays Bank UK PLC · Sort Code: 20-00-00 · Account: 83920194</div>
-                <div className="text-[#86868B]">SWIFT/BIC: BUKBGB22 · Reference: {selectedInvoice.invoiceNumber}</div>
-              </div>
+              {selectedInvoice.status === 'Paid' ? (
+                <div className="p-4 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-xs space-y-1">
+                  <div className="font-semibold text-[#1D1D1F] dark:text-white">Payment recorded</div>
+                  <div className="text-[#86868B]">
+                    Paid in full{selectedInvoice.paidDate ? ` on ${selectedInvoice.paidDate}` : ''}. No further payment is due.
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-xs space-y-1">
+                  <div className="font-semibold text-[#1D1D1F] dark:text-white">Bank Remittance Instructions:</div>
+                  <div className="text-[#86868B]">Bank: Barclays Bank UK PLC · Sort Code: 20-00-00 · Account: 83920194</div>
+                  <div className="text-[#86868B]">SWIFT/BIC: BUKBGB22 · Reference: {selectedInvoice.invoiceNumber}</div>
+                </div>
+              )}
             </div>
           </div>
         </div>
