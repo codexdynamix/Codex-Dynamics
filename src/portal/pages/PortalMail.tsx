@@ -758,6 +758,22 @@ export function PortalMail({ client }: PortalMailProps) {
 
   const sidebar = <div className="flex h-full flex-col">
     <div className="p-3">
+      {mailboxes.length > 1 && <label className="mb-3 flex min-w-0 items-center gap-2.5 rounded-xl border border-[#0071E3]/20 bg-[#0071E3]/[0.05] px-3 py-2.5 dark:border-[#0A84FF]/25 dark:bg-[#0A84FF]/[0.1]">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#0071E3]/10 text-[#0071E3] dark:text-[#64B5FF]"><Mail size={15} /></span>
+        <span className={`min-w-0 flex-1 text-[10px] font-semibold uppercase tracking-[.12em] ${muted}`}>Switch inbox
+          <select
+            data-testid="mail-account-switcher"
+            aria-label="Choose email inbox"
+            value={view.kind === 'unified' ? '__all__' : resourceId}
+            onChange={event => event.target.value === '__all__' ? openView({ kind: 'unified' }) : switchMailbox(event.target.value)}
+            className={`block w-full min-w-0 truncate bg-transparent py-0.5 text-sm font-semibold outline-none ${strong}`}
+          >
+            <option value="__all__">All inboxes</option>
+            {mailboxes.map(m => <option key={m.id} value={m.providerMailboxId}>{m.displayName && m.displayName !== m.emailAddress ? `${m.displayName} · ${m.emailAddress}` : m.emailAddress}</option>)}
+          </select>
+        </span>
+        {activeInboxUnread > 0 && <span className="shrink-0 rounded-full bg-[#0071E3]/10 px-2 py-1 text-[10px] font-semibold text-[#0058B0] dark:text-[#64B5FF]">{activeInboxUnread} new</span>}
+      </label>}
       <button type="button" data-testid="compose-email" disabled={!ready || busy} onClick={() => { setSidebarOpen(false); openComposer(emptyDraft(), resourceId); }} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0071E3] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0062C3] disabled:cursor-not-allowed disabled:opacity-50">
         <PenLine size={16} /> Compose
       </button>
@@ -1019,25 +1035,9 @@ export function PortalMail({ client }: PortalMailProps) {
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className={`text-2xl font-semibold tracking-tight ${strong}`}>Email</h1>
-        <p className={`mt-0.5 text-sm ${muted}`}>{view.kind === 'unified' ? `All ${mailboxes.length} business inboxes` : mailbox ? `${mailbox.displayName && mailbox.displayName !== mailbox.emailAddress ? `${mailbox.displayName} · ` : ''}${mailbox.emailAddress}` : 'Your business mailboxes, powered by Hostinger'}</p>
+        <p className={`mt-0.5 text-sm ${muted}`}>{view.kind === 'unified' ? `All ${mailboxes.length} business inboxes` : 'Business mail powered by Hostinger'}</p>
       </div>
-      <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
-        {mailboxes.length > 1 && <label className={`flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-[#0071E3]/20 bg-[#0071E3]/[0.05] px-3 py-2 dark:border-[#0A84FF]/25 dark:bg-[#0A84FF]/[0.1] sm:w-auto sm:min-w-[280px]`}>
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#0071E3]/10 text-[#0071E3] dark:text-[#64B5FF]"><Mail size={15} /></span>
-          <span className={`min-w-0 flex-1 text-[10px] font-semibold uppercase tracking-[.12em] ${muted}`}>Switch inbox
-          <select
-            data-testid="mail-account-switcher"
-            aria-label="Choose email inbox"
-            value={view.kind === 'unified' ? '__all__' : resourceId}
-            onChange={event => event.target.value === '__all__' ? openView({ kind: 'unified' }) : switchMailbox(event.target.value)}
-            className={`block w-full min-w-0 truncate bg-transparent py-0.5 text-sm font-semibold outline-none ${strong}`}
-          >
-            <option value="__all__">All inboxes</option>
-            {mailboxes.map(m => <option key={m.id} value={m.providerMailboxId}>{m.displayName && m.displayName !== m.emailAddress ? `${m.displayName} · ${m.emailAddress}` : m.emailAddress}</option>)}
-          </select>
-          </span>
-          {activeInboxUnread > 0 && <span className="shrink-0 rounded-full bg-[#0071E3]/10 px-2 py-1 text-[10px] font-semibold text-[#0058B0] dark:text-[#64B5FF]">{activeInboxUnread} new</span>}
-        </label>}
+      <div className="flex shrink-0 items-center gap-1.5">
         {ready && <div className={`flex items-center gap-1.5 text-xs ${muted}`}><ShieldCheck size={14} className="text-[#30A957]" /><span className="hidden sm:inline">Synced with Hostinger</span></div>}
       </div>
     </header>
