@@ -2471,7 +2471,18 @@ if ($path === '/portal/access' && $method === 'GET') {
         jsonOut(['ok' => false, 'error' => 'You do not have permission to load these access details.'], 403);
     }
     $record = MongoService::findOne('client_access', ['clientId' => $clientId]);
-    if ($record === null) jsonOut(['ok' => true, 'access' => null]);
+    $assignments = MongoService::getCollection('client_mailboxes', ['clientId' => $clientId], 1000);
+    $mailboxes = [];
+    foreach ($assignments as $assignment) {
+        if (($assignment['enabled'] ?? true) === false) continue;
+        $emailAddress = trim((string)($assignment['emailAddress'] ?? $assignment['email_address'] ?? ''));
+        if ($emailAddress === '') continue;
+        $mailboxes[] = [
+            'emailAddress' => $emailAddress,
+            'displayName' => trim((string)($assignment['displayName'] ?? $assignment['display_name'] ?? '')),
+        ];
+    }
+    if ($record === null) jsonOut(['ok' => true, 'access' => null, 'mailboxes' => $mailboxes]);
     jsonOut([
         'ok' => true,
         'access' => [
@@ -2482,6 +2493,7 @@ if ($path === '/portal/access' && $method === 'GET') {
             'webmailUrl' => (string)($record['webmailUrl'] ?? ''),
             'emailPassword' => decryptClientAccessSecret($record['emailPassword'] ?? null),
         ],
+        'mailboxes' => $mailboxes,
     ]);
 }
 
