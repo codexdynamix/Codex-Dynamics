@@ -768,8 +768,8 @@ export function PortalMail({ client }: PortalMailProps) {
             onChange={event => event.target.value === '__all__' ? openView({ kind: 'unified' }) : switchMailbox(event.target.value)}
             className={`block w-full min-w-0 truncate bg-transparent py-0.5 text-sm font-semibold outline-none ${strong}`}
           >
-            <option value="__all__">All inboxes</option>
-            {mailboxes.map(m => <option key={m.id} value={m.providerMailboxId}>{m.displayName && m.displayName !== m.emailAddress ? `${m.displayName} · ${m.emailAddress}` : m.emailAddress}</option>)}
+            <option value="__all__" className="bg-white text-[#1D1D1F]">All inboxes</option>
+            {mailboxes.map(m => <option key={m.id} value={m.providerMailboxId} className="bg-white text-[#1D1D1F]">{m.displayName && m.displayName !== m.emailAddress ? `${m.displayName} · ${m.emailAddress}` : m.emailAddress}</option>)}
           </select>
         </span>
         {activeInboxUnread > 0 && <span className="shrink-0 rounded-full bg-[#0071E3]/10 px-2 py-1 text-[10px] font-semibold text-[#0058B0] dark:text-[#64B5FF]">{activeInboxUnread} new</span>}
