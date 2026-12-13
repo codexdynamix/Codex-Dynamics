@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Receipt,
   CreditCard,
   CheckCircle2,
   Clock,
@@ -10,7 +9,6 @@ import {
   X,
   FileText,
   DollarSign,
-  ArrowUpRight,
   ShieldCheck,
   ChevronRight,
 } from 'lucide-react';
@@ -301,26 +299,35 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
                   <th className="py-4 px-6">Method</th>
                   <th className="py-4 px-6">Transaction Ref</th>
                   <th className="py-4 px-6 text-right">Amount Settled</th>
-                  <th className="py-4 px-6 text-right">Actions</th>
+                  <th className="py-4 px-6 text-right">Receipt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
                 {payments.map((p) => (
-                  <tr key={p.id} className="hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition-colors">
+                  <tr
+                    key={p.id}
+                    tabIndex={0}
+                    aria-label={`Open receipt ${p.receiptNumber}`}
+                    onClick={() => setSelectedReceipt(p)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setSelectedReceipt(p);
+                      }
+                    }}
+                    className="cursor-pointer hover:bg-black/[0.035] dark:hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-[-2px] transition-colors"
+                  >
                     <td className="py-4 px-6 font-mono font-semibold text-[#1D1D1F] dark:text-white">{p.receiptNumber}</td>
                     <td className="py-4 px-6 text-[#86868B]">{p.paymentDate}</td>
                     <td className="py-4 px-6 text-[#1D1D1F] dark:text-white font-medium">{p.paymentMethod}</td>
-                    <td className="py-4 px-6 font-mono text-[11px] text-[#86868B]">{p.transactionReference}</td>
+                    <td className="py-4 px-6 font-mono text-[11px] text-[#86868B]">{p.transactionReference || '—'}</td>
                     <td className="py-4 px-6 text-right font-mono font-semibold text-[#248A3D] dark:text-[#32D74B] tabular-nums">
                       {formatMoney(p.amount, paymentCurrency(p))}
                     </td>
                     <td className="py-4 px-6 text-right">
-                      <button
-                        onClick={() => setSelectedReceipt(p)}
-                        className="px-3 py-1.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.08] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] text-[#0071E3] font-semibold text-xs transition-colors"
-                      >
-                        Receipt Card
-                      </button>
+                      <span className="inline-flex items-center gap-1 text-[#0071E3] font-semibold">
+                        View receipt <ChevronRight size={14} />
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -461,62 +468,143 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
         </div>
       )}
 
-      {/* Payment Receipt Modal */}
+      {/* Official Payment Receipt */}
       {selectedReceipt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-3xl p-6 sm:p-7 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3.5 border-b border-black/[0.06] dark:border-white/[0.08]">
-              <div className="flex items-center gap-2.5">
-                <div className="size-8 rounded-xl bg-[#30D158]/10 text-[#30D158] flex items-center justify-center">
-                  <CheckCircle2 size={18} />
-                </div>
-                <h3 className="text-sm font-semibold text-[#1D1D1F] dark:text-white">Official Payment Receipt</h3>
+        <div
+          className="client-payment-receipt-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-md animate-in fade-in"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedReceipt(null);
+          }}
+        >
+          <style>{`
+            @media print {
+              @page { margin: 14mm; }
+              body * { visibility: hidden !important; }
+              #client-payment-receipt, #client-payment-receipt * { visibility: visible !important; }
+              .client-payment-receipt-backdrop { position: static !important; display: block !important; padding: 0 !important; background: #fff !important; }
+              .client-payment-receipt-dialog { display: block !important; width: 100% !important; max-width: none !important; max-height: none !important; overflow: visible !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+              .client-payment-receipt-toolbar { display: none !important; }
+              #client-payment-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+            }
+          `}</style>
+          <section
+            className="client-payment-receipt-dialog w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#F2F4F7] p-4 sm:p-7 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="client-payment-receipt-title"
+          >
+            <div className="client-payment-receipt-toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#687386]">Official document</div>
+                <h2 id="client-payment-receipt-title" className="text-lg font-semibold text-[#20252D]">Payment receipt</h2>
               </div>
-              <button onClick={() => setSelectedReceipt(null)} className="text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white p-1">
-                <X size={16} />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#152234] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#243851]"
+                >
+                  <Printer size={14} />
+                  Print / Save PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedReceipt(null)}
+                  aria-label="Close receipt"
+                  className="rounded-xl bg-white p-2.5 text-[#687386] hover:text-[#20252D]"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#FBFBFC] dark:bg-[#252528] border border-black/[0.05] dark:border-white/[0.07] text-xs space-y-2.5">
-              <div className="flex justify-between">
-                <span className="text-[#86868B]">Receipt Number:</span>
-                <span className="font-mono font-semibold text-[#248A3D] dark:text-[#32D74B]">{selectedReceipt.receiptNumber}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#86868B]">Invoice Applied:</span>
-                <span className="font-mono font-semibold text-[#1D1D1F] dark:text-white">{selectedReceipt.invoiceId || 'Unallocated'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#86868B]">Payment Date:</span>
-                <span className="text-[#1D1D1F] dark:text-white font-medium">{selectedReceipt.paymentDate}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#86868B]">Payment Method:</span>
-                <span className="text-[#1D1D1F] dark:text-white font-medium">{selectedReceipt.paymentMethod}</span>
-              </div>
-              {selectedReceipt.description && (
-                <div className="space-y-1">
-                  <div className="text-[#86868B]">Payment Details:</div>
-                  <div className="break-words leading-relaxed text-[#1D1D1F] dark:text-white">{selectedReceipt.description}</div>
+            <article id="client-payment-receipt" className="mx-auto max-w-[680px] overflow-hidden rounded-xl border border-[#E1E5EB] bg-white text-[#20252D] shadow-sm">
+              <header className="bg-[#152234] px-6 py-7 text-white sm:px-8">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#A8C6DF]">Codex Dynamics</div>
+                <div className="mt-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A8C6DF]">Payment confirmation</div>
+                    <h1 className="mt-1 text-2xl font-semibold">Payment receipt</h1>
+                  </div>
+                  <div className="text-sm font-medium text-[#D9E2EC]">{selectedReceipt.receiptNumber}</div>
                 </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-[#86868B]">Transaction Ref:</span>
-                <span className="font-mono text-[11px] text-[#86868B]">{selectedReceipt.transactionReference || '—'}</span>
-              </div>
-              <div className="flex justify-between pt-2.5 border-t border-black/[0.06] dark:border-white/[0.08] text-sm font-semibold">
-                <span className="text-[#1D1D1F] dark:text-white">Amount Confirmed:</span>
-                <span className="text-[#248A3D] dark:text-[#32D74B] font-mono tabular-nums">{formatMoney(selectedReceipt.amount, paymentCurrency(selectedReceipt))}</span>
-              </div>
-            </div>
+                <div className="mt-4 inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold">
+                  {selectedReceipt.status}
+                </div>
+              </header>
 
-            <button
-              onClick={() => { window.print(); setSelectedReceipt(null); }}
-              className="w-full py-2.5 rounded-2xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-xs font-semibold transition-all shadow-xs"
-            >
-              Print Official Receipt
-            </button>
-          </div>
+              <div className="space-y-6 px-6 py-7 text-sm sm:px-8">
+                <div className="grid gap-5 border-b border-[#E1E5EB] pb-5 sm:grid-cols-2">
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#707988]">Received from</div>
+                    <div className="mt-1 font-semibold">{client.company || client.name}</div>
+                    {client.email && <div className="text-xs text-[#586273]">{client.email}</div>}
+                  </div>
+                  <div className="sm:text-right">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#707988]">Issued by</div>
+                    <div className="mt-1 font-semibold">Codex Dynamics</div>
+                    <div className="text-xs text-[#586273]">codexdynamics.com</div>
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-4 border-b border-[#E1E5EB] pb-5 sm:grid-cols-4">
+                  <div>
+                    <dt className="text-[10px] uppercase tracking-wider text-[#707988]">Receipt number</dt>
+                    <dd className="mt-1 break-all font-mono text-xs font-semibold">{selectedReceipt.receiptNumber}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] uppercase tracking-wider text-[#707988]">Payment date</dt>
+                    <dd className="mt-1 font-medium">{selectedReceipt.paymentDate}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] uppercase tracking-wider text-[#707988]">Payment method</dt>
+                    <dd className="mt-1 font-medium">{selectedReceipt.paymentMethod}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] uppercase tracking-wider text-[#707988]">Applied to</dt>
+                    <dd className="mt-1 font-medium">{selectedReceipt.invoiceId || 'Unallocated'}</dd>
+                  </div>
+                </dl>
+
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E1E5EB] bg-[#F5F7FA] text-[10px] uppercase tracking-wider text-[#707988]">
+                      <th className="px-3 py-3 font-semibold">Description</th>
+                      <th className="px-3 py-3 text-right font-semibold">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-[#E1E5EB]">
+                      <td className="break-words px-3 py-4">{selectedReceipt.description || 'Payment received'}</td>
+                      <td className="whitespace-nowrap px-3 py-4 text-right font-mono">{formatMoney(selectedReceipt.amount, paymentCurrency(selectedReceipt))}</td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th className="px-3 py-4 text-left text-sm font-semibold">Total received</th>
+                      <td className="px-3 py-4 text-right font-mono text-lg font-bold">{formatMoney(selectedReceipt.amount, paymentCurrency(selectedReceipt))}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+
+                <div className="grid gap-3 border-t border-[#E1E5EB] pt-4 text-xs sm:grid-cols-2">
+                  <div>
+                    <div className="font-semibold">Transaction reference</div>
+                    <div className="mt-1 break-all text-[#586273]">{selectedReceipt.transactionReference || '—'}</div>
+                  </div>
+                  <div className="sm:text-right">
+                    <div className="font-semibold">Receipt status</div>
+                    <div className="mt-1 text-[#248A3D]">{selectedReceipt.status}</div>
+                  </div>
+                </div>
+
+                <footer className="border-t border-[#E1E5EB] pt-4 text-xs text-[#707988]">
+                  This electronic receipt confirms payment recorded by Codex Dynamics.
+                  <span className="mt-1 block">{selectedReceipt.receiptNumber} · {paymentCurrency(selectedReceipt)}</span>
+                </footer>
+              </div>
+            </article>
+          </section>
         </div>
       )}
     </div>
