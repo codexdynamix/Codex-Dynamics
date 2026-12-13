@@ -3679,7 +3679,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
   if (String(req.query.client_id || '') !== clientId) {
     return res.status(403).json({ ok: false, error: 'You do not have permission to load this client data.' });
   }
-  const [client, projects, tickets, notifs, msgs, access, storedDomains] = await Promise.all([
+  const [client, projects, tickets, notifs, msgs, access, storedHosting, storedDomains] = await Promise.all([
     Promise.resolve(portalClient),
     clientId ? getMongoCollection('client_projects').find({
       $and: [
@@ -3697,6 +3697,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     getMongoCollection('notifications').find(),
     getMongoCollection('messages').find(),
     getMongoCollection('client_access').findOne({ clientId }),
+    getMongoCollection('client_hosting').find({ $or: [{ clientId }, { client_id: clientId }] }, { sort: { created_at: -1 } }),
     getMongoCollection('client_domains').find({ $or: [{ clientId }, { client_id: clientId }] }, { sort: { created_at: -1 } }),
   ]);
   const publicWebsiteUrl = String(access?.publicWebsiteUrl || '');
@@ -3727,6 +3728,16 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     domainName: String(domain.domain_name || domain.domainName || ''),
     expirationDate: String(domain.expiration_date || domain.expirationDate || ''),
   }));
+  const hosting = storedHosting.map((record) => ({
+    id: String(record.id || ''),
+    clientId,
+    websiteId: String(record.websiteId || record.website_id || `website_${clientId}`),
+    websiteName: String(record.website_name || record.websiteName || ''),
+    provider: String(record.provider || ''),
+    plan: String(record.plan || ''),
+    status: String(record.status || 'Active'),
+    renewalDate: String(record.renewal_date || record.renewalDate || ''),
+  }));
 
   res.json({
     ok: true,
@@ -3739,9 +3750,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     payments: [
       { id: 'pay_101', clientId, amount: 4800, date: '2026-10-02', method: 'Wire Transfer' },
     ],
-    hosting: [
-      { id: 'hst_1', domain: 'apexlogistics.io', plan: 'Enterprise Cloud', ssl: true, status: 'Active' },
-    ],
+    hosting,
     domains,
     tickets,
     files: [],

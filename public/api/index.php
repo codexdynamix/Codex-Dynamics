@@ -2518,6 +2518,7 @@ if (str_starts_with($path, '/portal/data')) {
     ], 1000) : [];
     $access = MongoService::findOne('client_access', ['clientId' => $clientId]);
     $publicWebsiteUrl = (string)($access['publicWebsiteUrl'] ?? '');
+    $storedHosting = MongoService::getCollection('client_hosting', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['created_at' => -1]);
     $storedDomains = MongoService::getCollection('client_domains', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['created_at' => -1]);
     $domain = '';
     $website = null;
@@ -2550,6 +2551,18 @@ if (str_starts_with($path, '/portal/data')) {
             'expirationDate' => (string)($record['expiration_date'] ?? $record['expirationDate'] ?? ''),
         ];
     }, $storedDomains);
+    $hosting = array_map(static function (array $record) use ($clientId): array {
+        return [
+            'id' => (string)($record['id'] ?? ''),
+            'clientId' => $clientId,
+            'websiteId' => (string)($record['websiteId'] ?? $record['website_id'] ?? 'website_' . $clientId),
+            'websiteName' => (string)($record['website_name'] ?? $record['websiteName'] ?? ''),
+            'provider' => (string)($record['provider'] ?? ''),
+            'plan' => (string)($record['plan'] ?? ''),
+            'status' => (string)($record['status'] ?? 'Active'),
+            'renewalDate' => (string)($record['renewal_date'] ?? $record['renewalDate'] ?? ''),
+        ];
+    }, $storedHosting);
     jsonOut([
         'ok' => true,
         'client' => $client,
@@ -2557,7 +2570,7 @@ if (str_starts_with($path, '/portal/data')) {
         'projects' => $projects,
         'invoices' => [],
         'payments' => [],
-        'hosting' => [],
+        'hosting' => $hosting,
         'domains' => $domains,
         'tickets' => MongoService::getCollection('client_support_tickets', ['clientId' => $clientId], 500, 0, ['created_at' => -1]),
         'files' => [],

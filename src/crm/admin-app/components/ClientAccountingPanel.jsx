@@ -401,7 +401,7 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
     showNotification?.('Follow-up saved to history. No email was sent.');
   };
   const serviceLines = [
-    ...records.hosting.map((item) => ({ id: item.id, assetType: 'hosting', name: item.website_name || item.plan || 'Hosting', type: 'Hosting', detail: `${item.provider || 'Provider'} · ${item.billing_frequency || 'Recurring'} · ${item.status || 'Active'}`, amount: Number(item.amount || 0), currency: item.currency || 'USD', due: item.renewal_date })),
+    ...records.hosting.map((item) => ({ id: item.id, assetType: 'hosting', name: item.website_name || item.plan || 'Hosting', type: 'Hosting', detail: `${item.plan || 'Hosting plan'} · ${item.provider || 'Provider'} · ${item.status || 'Active'}`, amount: Number(item.amount || 0), currency: item.currency || 'USD', due: item.renewal_date })),
     ...records.domains.map((item) => ({ id: item.id, assetType: 'domain', name: item.domain_name || 'Domain', type: 'Domain', due: item.expiration_date })),
   ];
   const activeTrackedAssetType = editingTrackedAsset?.assetType || creatingAsset;
