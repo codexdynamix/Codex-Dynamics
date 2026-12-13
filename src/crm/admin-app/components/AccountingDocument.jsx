@@ -28,7 +28,9 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
   const [mailState, setMailState] = useState({ busy: false, error: '', sent: '' });
   const reference = documentReference(document || {}, kind);
   const isReceipt = kind === 'receipt';
+  const isPaidInvoice = !isReceipt && String(document?.status || '').toLowerCase() === 'paid';
   const title = isReceipt ? 'Payment receipt' : 'Invoice';
+  const paidDate = document?.paid_date || document?.paidDate || '';
   const issuedDate = isReceipt
     ? document?.payment_date || document?.paymentDate
     : document?.issue_date || document?.issueDate;
@@ -66,6 +68,7 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
     const safeAmount = escapeHtml(formatMoney(amount, currency));
     const safeEmail = escapeHtml(clientEmail || '');
     const safeStatus = escapeHtml(document?.status || 'Issued');
+    const safePaidDate = escapeHtml(paidDate);
     const serviceRows = isReceipt
       ? items.length
         ? items.map((item) => {
@@ -89,12 +92,17 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
       ? `<tr><td>Method</td><td>${escapeHtml(document?.payment_method || document?.paymentMethod || '—')}</td></tr><tr><td>Reference</td><td>${escapeHtml(document?.transaction_reference || document?.transactionReference || '—')}</td></tr>`
       : `<tr><td>Subtotal</td><td>${escapeHtml(formatMoney(document?.subtotal, currency))}</td></tr><tr><td>Tax</td><td>${escapeHtml(formatMoney(document?.tax, currency))}</td></tr><tr><td>Balance due</td><td>${escapeHtml(formatMoney(balanceDue, currency))}</td></tr>`;
     const dueDateRow = !isReceipt ? `<tr><td style="padding:8px 0;color:#707988">Due date</td><td style="padding:8px 0;text-align:right">${escapeHtml(document?.due_date || document?.dueDate || '—')}</td></tr>` : '';
-    const html = `<!doctype html><html><body style="margin:0;background:#f2f4f7;padding:28px 12px;font-family:Arial,sans-serif;color:#20252d"><div style="max-width:680px;margin:0 auto;background:#fff;border:1px solid #e1e5eb;border-radius:12px;overflow:hidden"><div style="padding:28px 32px;background:#152234;color:#fff"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#a8c6df">Codex Dynamics</div><h1 style="margin:20px 0 4px;font-size:28px">${title}</h1><div style="color:#d9e2ec">${safeRef}</div></div><div style="padding:28px 32px"><p style="margin:0 0 22px">Hello ${safeName},</p><p style="margin:0 0 24px;color:#586273">${isReceipt ? 'Thank you. This receipt confirms that we recorded your payment.' : 'Please find your invoice details below. Kindly arrange payment by the due date shown on your invoice.'}</p><table style="width:100%;border-collapse:collapse;margin-bottom:20px"><tr><td style="padding:8px 0;color:#707988">Bill to</td><td style="padding:8px 0;text-align:right">${safeName}${safeEmail ? `<br>${safeEmail}` : ''}</td></tr><tr><td style="padding:8px 0;color:#707988">${isReceipt ? 'Payment date' : 'Issue date'}</td><td style="padding:8px 0;text-align:right">${safeDate}</td></tr>${dueDateRow}<tr><td style="padding:8px 0;color:#707988">Status</td><td style="padding:8px 0;text-align:right">${safeStatus}</td></tr></table><table style="width:100%;border-collapse:collapse"><thead><tr style="background:#f5f7fa">${itemHeaders}</tr></thead><tbody>${serviceRows}</tbody></table><table style="width:100%;margin-top:18px;border-top:1px solid #e1e5eb;border-collapse:collapse">${summaryRows}<tr><td style="padding:14px 0;font-size:18px;font-weight:bold">${isReceipt ? 'Total received' : 'Invoice total'}</td><td style="padding:14px 0;text-align:right;font-size:18px;font-weight:bold">${safeAmount}</td></tr></table><p style="margin:28px 0 0;color:#707988;font-size:12px">This electronic ${isReceipt ? 'receipt' : 'invoice'} was issued by Codex Dynamics. Please contact us if you have questions about this document.</p></div></div></body></html>`;
+    const paidDateRow = isPaidInvoice && paidDate ? `<tr><td style="padding:8px 0;color:#707988">Paid date</td><td style="padding:8px 0;text-align:right">${safePaidDate}</td></tr>` : '';
+    const invoiceIntro = isPaidInvoice
+      ? 'This invoice has been paid in full. Thank you for your payment.'
+      : 'Please find your invoice details below. Kindly arrange payment by the due date shown on your invoice.';
+    const html = `<!doctype html><html><body style="margin:0;background:#f2f4f7;padding:28px 12px;font-family:Arial,sans-serif;color:#20252d"><div style="max-width:680px;margin:0 auto;background:#fff;border:1px solid #e1e5eb;border-radius:12px;overflow:hidden"><div style="padding:28px 32px;background:#152234;color:#fff"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#a8c6df">Codex Dynamics</div><h1 style="margin:20px 0 4px;font-size:28px">${title}</h1><div style="color:#d9e2ec">${safeRef}</div></div><div style="padding:28px 32px"><p style="margin:0 0 22px">Hello ${safeName},</p><p style="margin:0 0 24px;color:#586273">${isReceipt ? 'Thank you. This receipt confirms that we recorded your payment.' : invoiceIntro}</p><table style="width:100%;border-collapse:collapse;margin-bottom:20px"><tr><td style="padding:8px 0;color:#707988">Bill to</td><td style="padding:8px 0;text-align:right">${safeName}${safeEmail ? `<br>${safeEmail}` : ''}</td></tr><tr><td style="padding:8px 0;color:#707988">${isReceipt ? 'Payment date' : 'Issue date'}</td><td style="padding:8px 0;text-align:right">${safeDate}</td></tr>${dueDateRow}${paidDateRow}<tr><td style="padding:8px 0;color:#707988">Status</td><td style="padding:8px 0;text-align:right">${safeStatus}</td></tr></table><table style="width:100%;border-collapse:collapse"><thead><tr style="background:#f5f7fa">${itemHeaders}</tr></thead><tbody>${serviceRows}</tbody></table><table style="width:100%;margin-top:18px;border-top:1px solid #e1e5eb;border-collapse:collapse">${summaryRows}<tr><td style="padding:14px 0;font-size:18px;font-weight:bold">${isReceipt ? 'Total received' : 'Invoice total'}</td><td style="padding:14px 0;text-align:right;font-size:18px;font-weight:bold">${safeAmount}</td></tr></table><p style="margin:28px 0 0;color:#707988;font-size:12px">This electronic ${isReceipt ? 'receipt' : 'invoice'} was issued by Codex Dynamics. Please contact us if you have questions about this document.</p></div></div></body></html>`;
     const text = [
       `CODEX DYNAMICS · ${title.toUpperCase()}`,
       `${title} number: ${reference}`,
       `Client: ${clientName || 'Client'}${clientEmail ? ` (${clientEmail})` : ''}`,
       `${isReceipt ? 'Payment' : 'Issue'} date: ${issuedDate || '—'}`,
+      ...(isPaidInvoice && paidDate ? [`Paid date: ${paidDate}`] : []),
       `Status: ${document?.status || 'Issued'}`,
       '',
       ...(isReceipt
@@ -110,6 +118,7 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
           `Subtotal: ${formatMoney(document?.subtotal, currency)}`,
           `Tax: ${formatMoney(document?.tax, currency)}`,
           `Due date: ${document?.due_date || document?.dueDate || '—'}`,
+          ...(isPaidInvoice ? [`Balance due: ${formatMoney(0, currency)}`] : []),
         ]),
       '',
       `${isReceipt ? 'Total received' : 'Invoice total'}: ${formatMoney(amount, currency)}`,
@@ -118,7 +127,7 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
       'Codex Dynamics',
     ].join('\n');
     return { html, text, subject: `${title} ${reference} · Codex Dynamics` };
-  }, [amount, balanceDue, clientEmail, clientName, currency, document, invoiceNumber, isReceipt, items, issuedDate, reference, title]);
+  }, [amount, balanceDue, clientEmail, clientName, currency, document, invoiceNumber, isPaidInvoice, isReceipt, items, issuedDate, paidDate, reference, title]);
 
   const sendEmail = async () => {
     if (!senderMailboxId) return;
@@ -152,7 +161,7 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
         <article className="aw-document-sheet">
           <div className="aw-document-brand"><strong>CODEX DYNAMICS</strong><span>Digital services · codexdynamics.com</span></div>
           <div className="aw-document-title-row"><div><span className="aw-document-kicker">{isReceipt ? 'PAYMENT CONFIRMATION' : 'BILLING DOCUMENT'}</span><h1>{title}</h1></div><span className={`aw-document-status ${String(document.status || '').toLowerCase()}`}>{document.status || 'Issued'}</span></div>
-          <div className="aw-document-meta"><div><span>{isReceipt ? 'Receipt number' : 'Invoice number'}</span><strong>{reference}</strong></div><div><span>{isReceipt ? 'Payment date' : 'Issue date'}</span><strong>{issuedDate || '—'}</strong></div>{!isReceipt && <div><span>Due date</span><strong>{document.due_date || document.dueDate || '—'}</strong></div>}</div>
+          <div className="aw-document-meta"><div><span>{isReceipt ? 'Receipt number' : 'Invoice number'}</span><strong>{reference}</strong></div><div><span>{isReceipt ? 'Payment date' : 'Issue date'}</span><strong>{issuedDate || '—'}</strong></div>{!isReceipt && <div><span>Due date</span><strong>{document.due_date || document.dueDate || '—'}</strong></div>}{isPaidInvoice && paidDate && <div><span>Paid date</span><strong>{paidDate}</strong></div>}</div>
           <div className="aw-document-parties"><section><span>{isReceipt ? 'RECEIVED FROM' : 'BILL TO'}</span><strong>{clientName || 'Client'}</strong>{clientEmail && <small>{clientEmail}</small>}</section><section><span>ISSUED BY</span><strong>Codex Dynamics</strong><small>codexdynamics.com</small></section></div>
           <table className="aw-document-lines"><thead><tr>{isReceipt ? <><th>Item</th><th>Details</th></> : <><th>Description</th><th>Qty</th><th>Unit price</th></>}<th className="aw-align-right">Amount</th></tr></thead><tbody>
             {isReceipt ? items.length
@@ -169,8 +178,8 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
               })}
           </tbody></table>
           <div className="aw-document-bottom">
-            <div className="aw-document-note"><span>{isReceipt ? 'PAYMENT METHOD' : 'PAYMENT TERMS'}</span><p>{isReceipt ? `${document.payment_method || document.paymentMethod || 'Payment'}${(document.transaction_reference || document.transactionReference) ? ` · Reference ${document.transaction_reference || document.transactionReference}` : ''}` : document.payment_terms || 'Please include the invoice number with your payment.'}</p></div>
-            <div className="aw-document-totals">{!isReceipt && <><div><span>Subtotal</span><strong>{formatMoney(document.subtotal, currency)}</strong></div><div><span>Tax ({Number(document.tax_rate ?? document.taxRate ?? 0)}%)</span><strong>{formatMoney(document.tax, currency)}</strong></div></>}<div className="aw-document-grand-total"><span>{isReceipt ? 'Amount received' : 'Total due'}</span><strong>{formatMoney(amount, currency)}</strong></div>{!isReceipt && <div><span>Balance due</span><strong>{formatMoney(document.balance_due ?? document.balanceDue ?? amount, currency)}</strong></div>}</div>
+            <div className="aw-document-note"><span>{isReceipt ? 'PAYMENT METHOD' : 'PAYMENT TERMS'}</span><p>{isReceipt ? `${document.payment_method || document.paymentMethod || 'Payment'}${(document.transaction_reference || document.transactionReference) ? ` · Reference ${document.transaction_reference || document.transactionReference}` : ''}` : isPaidInvoice ? `Paid in full${paidDate ? ` on ${paidDate}` : ''}.` : document.payment_terms || 'Please include the invoice number with your payment.'}</p></div>
+            <div className="aw-document-totals">{!isReceipt && <><div><span>Subtotal</span><strong>{formatMoney(document.subtotal, currency)}</strong></div><div><span>Tax ({Number(document.tax_rate ?? document.taxRate ?? 0)}%)</span><strong>{formatMoney(document.tax, currency)}</strong></div></>}<div className="aw-document-grand-total"><span>{isReceipt ? 'Amount received' : isPaidInvoice ? 'Invoice total' : 'Total due'}</span><strong>{formatMoney(amount, currency)}</strong></div>{!isReceipt && <div><span>Balance due</span><strong>{formatMoney(document.balance_due ?? document.balanceDue ?? amount, currency)}</strong></div>}</div>
           </div>
           <footer className="aw-document-footer">Thank you for choosing Codex Dynamics.<span>{reference} · {currency}</span></footer>
         </article>
