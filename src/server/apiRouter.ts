@@ -1897,31 +1897,90 @@ function hostingerMailboxList(mailboxes: unknown): Array<{ resourceId: string; a
   });
 }
 
+function hostingerMailboxAddress(mailbox: any): string {
+  if (typeof mailbox === 'string') return mailbox.trim();
+  return String(mailbox?.email || mailbox?.address || mailbox?.emailAddress || mailbox?.username || '').trim();
+}
+
+function hostingerMailboxResourceId(mailbox: any): string {
+  if (typeof mailbox === 'string') return mailbox.trim();
+  return String(mailbox?.resourceId || mailbox?.id || mailbox?.mailboxId || mailbox?.mailbox_id || hostingerMailboxAddress(mailbox)).trim();
+}
+
+function hostingerMailOrderDomain(mailboxes: unknown): string {
+  const firstMailbox = Array.isArray(mailboxes) ? mailboxes.find(mailbox => hostingerMailboxAddress(mailbox).includes('@')) : null;
+  return firstMailbox ? hostingerMailboxAddress(firstMailbox).split('@').pop()?.toLowerCase() || '' : '';
+}
+
+function hostingerMailConnections(integration: any) {
+  if (Array.isArray(integration?.connections) && integration.connections.length) {
+    return integration.connections.filter((connection: any) => String(connection?.token || '').trim());
+  }
+  if (!String(integration?.token || '').trim()) return [];
+  const mailboxes = Array.isArray(integration.mailboxes) ? integration.mailboxes : [];
+  const domain = hostingerMailOrderDomain(mailboxes);
+  return [{
+    id: domain || 'legacy',
+    domain,
+    token: String(integration.token),
+    mailboxes,
+  }];
+}
+
+function hostingerMailTokenForMailbox(integration: any, resourceId: string): string {
+  for (const connection of hostingerMailConnections(integration)) {
+    if ((connection.mailboxes || []).some((mailbox: any) => hostingerMailboxResourceId(mailbox) === resourceId)) {
+      return String(connection.token);
+    }
+  }
+  throw Object.assign(new Error('No connected Hostinger Mail token can access this mailbox. Sync the mailbox orders and try again.'), { status: 503 });
+}
+
 async function hostingerMailboxSnapshot() {
   const integrations = getMongoCollection('hostinger_mail_integrations');
   const integration = await integrations.findOne({});
-  if (!integration?.token) {
+  const connections = hostingerMailConnections(integration);
+  if (!connections.length) {
     return { integration, mailboxes: [], providerError: '' };
   }
   try {
-    const { mailboxes } = await verifyHostingerMailToken(String(integration.token));
+    const updatedConnections = [];
+    const allMailboxes: unknown[] = [];
+    const seen = new Set<string>();
+    for (const connection of connections) {
+      const { mailboxes } = await verifyHostingerMailToken(String(connection.token));
+      const domain = hostingerMailOrderDomain(mailboxes) || String(connection.domain || '');
+      updatedConnections.push({ ...connection, id: domain || connection.id, domain, mailboxes });
+      for (const mailbox of mailboxes) {
+        const resourceId = hostingerMailboxResourceId(mailbox);
+        if (!resourceId || seen.has(resourceId)) continue;
+        seen.add(resourceId);
+        allMailboxes.push(mailbox);
+      }
+    }
     const now = new Date().toISOString();
     await integrations.updateOne({}, {
       $set: {
+        connections: updatedConnections,
+        token: String(updatedConnections[0]?.token || ''),
+        mailboxes: updatedConnections[0]?.mailboxes || [],
         status: 'connected',
-        mailboxes,
         last_tested_at: now,
         last_success_at: now,
       },
     });
-    return { integration: { ...integration, status: 'connected', mailboxes }, mailboxes: hostingerMailboxList(mailboxes), providerError: '' };
+    return {
+      integration: { ...integration, connections: updatedConnections, status: 'connected', mailboxes: updatedConnections[0]?.mailboxes || [] },
+      mailboxes: hostingerMailboxList(allMailboxes),
+      providerError: '',
+    };
   } catch (error: any) {
     await integrations.updateOne({}, {
       $set: { status: 'connection_error', last_tested_at: new Date().toISOString() },
     });
     return {
       integration: { ...integration, status: 'connection_error' },
-      mailboxes: hostingerMailboxList(integration.mailboxes),
+      mailboxes: hostingerMailboxList(connections.flatMap((connection: any) => connection.mailboxes || [])),
       providerError: error.message || 'Could not sync with Hostinger Mail.',
     };
   }
@@ -2053,12 +2112,27 @@ apiRouter.all('/admin/integrations/hostinger-mail', async (req: Request, res: Re
     if (!token) return res.status(422).json({ ok: false, error: 'Enter a Hostinger Mail API token before saving.' });
     try {
       const { mailboxes } = await verifyHostingerMailToken(token);
+      if (!mailboxes.length) {
+        return res.status(422).json({ ok: false, error: 'This token did not return any mailboxes. Select at least one mailbox when creating the Hostinger Mail API token.' });
+      }
+      const domain = hostingerMailOrderDomain(mailboxes);
+      if (!domain) {
+        return res.status(422).json({ ok: false, error: 'Could not identify the email order from the mailbox addresses returned by Hostinger.' });
+      }
       const now = new Date().toISOString();
+      const current = await col.findOne({});
+      const connections = hostingerMailConnections(current);
+      const connection = { id: domain, domain, token, mailboxes, lastTestedAt: now, lastSuccessAt: now };
+      const existingIndex = connections.findIndex((item: any) => String(item.domain || hostingerMailOrderDomain(item.mailboxes)).toLowerCase() === domain);
+      const replacedConnection = existingIndex >= 0;
+      if (replacedConnection) connections[existingIndex] = connection;
+      else connections.push(connection);
       await col.updateOne({}, {
         $set: {
-          token,
+          connections,
+          token: connections[0].token,
+          mailboxes: connections[0].mailboxes || [],
           status: 'connected',
-          mailboxes,
           last_tested_at: now,
           last_success_at: now,
         },
@@ -2069,8 +2143,10 @@ apiRouter.all('/admin/integrations/hostinger-mail', async (req: Request, res: Re
         integration: {
           configured: true,
           status: 'connected',
-          maskedToken: `••••••••${token.slice(-4)}`,
-          mailboxCount: mailboxes.length,
+          domain,
+          replacedConnection,
+          connectionCount: connections.length,
+          mailboxCount: connections.reduce((total: number, item: any) => total + (item.mailboxes?.length || 0), 0),
           lastTestedAt: now,
           lastSuccessAt: now,
         },
@@ -2084,14 +2160,19 @@ apiRouter.all('/admin/integrations/hostinger-mail', async (req: Request, res: Re
     return res.json({ ok: true, connected: false });
   }
   const int = await col.findOne({});
-  const configured = Boolean(int?.token);
+  const connections = hostingerMailConnections(int);
+  const configured = connections.length > 0;
   res.json({
     ok: true,
     integration: {
       configured,
       status: int?.status || (configured ? 'connection_error' : 'not_configured'),
-      maskedToken: configured ? `••••••••${String(int.token).slice(-4)}` : '',
-      mailboxCount: Array.isArray(int?.mailboxes) ? int.mailboxes.length : 0,
+      maskedToken: configured ? `••••••••${String(connections[0].token).slice(-4)}` : '',
+      mailboxCount: connections.reduce((total: number, item: any) => total + (item.mailboxes?.length || 0), 0),
+      connections: connections.map((item: any) => ({
+        domain: String(item.domain || hostingerMailOrderDomain(item.mailboxes)),
+        mailboxCount: item.mailboxes?.length || 0,
+      })),
       lastTestedAt: int?.last_tested_at || null,
       lastSuccessAt: int?.last_success_at || null,
     },
@@ -2101,17 +2182,29 @@ apiRouter.all('/admin/integrations/hostinger-mail', async (req: Request, res: Re
 apiRouter.post('/admin/integrations/hostinger-mail/test', async (req: Request, res: Response) => {
   if (!(await requireAdminStaff(req, res))) return;
   const integration = await getMongoCollection('hostinger_mail_integrations').findOne({});
-  const token = String(req.body?.token || integration?.token || '').trim();
+  const connections = hostingerMailConnections(integration);
+  const token = String(req.body?.token || connections[0]?.token || '').trim();
   if (!token) return res.status(422).json({ ok: false, error: 'Enter a Hostinger Mail API token or save one first.' });
-  const testedStoredToken = Boolean(integration?.token && integration.token === token);
+  const testedStoredIndex = connections.findIndex((item: any) => item.token === token);
   try {
     const { mailboxes } = await verifyHostingerMailToken(token);
     const now = new Date().toISOString();
-    if (testedStoredToken) {
+    if (testedStoredIndex >= 0) {
+      const domain = hostingerMailOrderDomain(mailboxes);
+      connections[testedStoredIndex] = {
+        ...connections[testedStoredIndex],
+        id: domain || connections[testedStoredIndex].id,
+        domain: domain || connections[testedStoredIndex].domain,
+        mailboxes,
+        lastTestedAt: now,
+        lastSuccessAt: now,
+      };
       await getMongoCollection('hostinger_mail_integrations').updateOne({}, {
         $set: {
+          connections,
+          token: connections[0]?.token || '',
+          mailboxes: connections[0]?.mailboxes || [],
           status: 'connected',
-          mailboxes,
           last_tested_at: now,
           last_success_at: now,
         },
@@ -2121,15 +2214,16 @@ apiRouter.post('/admin/integrations/hostinger-mail/test', async (req: Request, r
       ok: true,
       message: 'Hostinger Mail API connection verified.',
       integration: {
-        configured: Boolean(integration?.token),
-        status: testedStoredToken ? 'connected' : (integration?.status || 'connection_error'),
+        configured: connections.length > 0,
+        status: testedStoredIndex >= 0 ? 'connected' : (integration?.status || 'connection_error'),
+        domain: hostingerMailOrderDomain(mailboxes),
         mailboxCount: mailboxes.length,
         lastTestedAt: now,
         lastSuccessAt: now,
       },
     });
   } catch (error: any) {
-    if (testedStoredToken && integration) {
+    if (testedStoredIndex >= 0 && integration) {
       await getMongoCollection('hostinger_mail_integrations').updateOne({}, {
         $set: { status: 'connection_error', last_tested_at: new Date().toISOString() },
       });
@@ -2157,7 +2251,7 @@ apiRouter.get('/admin/hostinger/mailboxes', async (req: Request, res: Response) 
         assignedStaffId: staffAssignment?.staffId || '',
       };
     }),
-    configured: Boolean(integration?.token),
+    configured: hostingerMailConnections(integration).length > 0,
   });
 });
 
@@ -2214,9 +2308,13 @@ apiRouter.get('/admin/hostinger/overview', async (req: Request, res: Response) =
   res.json({
     ok: true,
     integration: {
-      configured: Boolean(integration?.token),
+      configured: hostingerMailConnections(integration).length > 0,
       status: integration?.status || 'not_configured',
       mailboxCount: providerMailboxes.length,
+      connections: hostingerMailConnections(integration).map((item: any) => ({
+        domain: String(item.domain || hostingerMailOrderDomain(item.mailboxes)),
+        mailboxCount: item.mailboxes?.length || 0,
+      })),
       lastTestedAt: integration?.last_tested_at || null,
       lastSuccessAt: integration?.last_success_at || null,
     },
@@ -2248,7 +2346,7 @@ function hashSuperAdminResetCode(code: string): string {
 async function sendSuperAdminResetCode(code: string): Promise<void> {
   const snapshot = await hostingerMailboxSnapshot();
   if (snapshot.providerError) throw Object.assign(new Error(snapshot.providerError), { status: 502 });
-  if (!snapshot.integration?.token) {
+  if (!hostingerMailConnections(snapshot.integration).length) {
     throw Object.assign(new Error('Password recovery email is not configured.'), { status: 503 });
   }
   const mailbox = snapshot.mailboxes.find(item => item.address.toLowerCase() === 'support@codexdynamics.com')
@@ -2256,13 +2354,14 @@ async function sendSuperAdminResetCode(code: string): Promise<void> {
   if (!mailbox?.resourceId) {
     throw Object.assign(new Error('No sender mailbox is available for password recovery.'), { status: 503 });
   }
+  const token = hostingerMailTokenForMailbox(snapshot.integration, mailbox.resourceId);
   const response = await fetch(
     `https://api.mail.hostinger.com/api/v1/mailboxes/${encodeURIComponent(mailbox.resourceId)}/send`,
     {
       method: 'POST',
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${snapshot.integration.token}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -2404,7 +2503,7 @@ apiRouter.post('/admin/hostinger/mailboxes/:resourceId/send-to-client', async (r
     getMongoCollection('client_mailboxes').findOne({ providerMailboxId: resourceId }),
   ]);
   if (snapshot.providerError) return res.status(502).json({ ok: false, error: snapshot.providerError });
-  if (!snapshot.integration?.token) return res.status(503).json({ ok: false, error: 'Hostinger Mail is not configured. Save a valid token first.' });
+  if (!hostingerMailConnections(snapshot.integration).length) return res.status(503).json({ ok: false, error: 'Hostinger Mail is not configured. Save a valid token first.' });
   const mailbox = snapshot.mailboxes.find(item => item.resourceId === resourceId);
   if (!mailbox) return res.status(404).json({ ok: false, error: 'The sender mailbox was not found in the connected Hostinger account.' });
   if (!assignment || assignment.enabled === false) {
@@ -2415,6 +2514,7 @@ apiRouter.post('/admin/hostinger/mailboxes/:resourceId/send-to-client', async (r
   if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
     return res.status(422).json({ ok: false, error: 'The assigned client does not have a valid email address.' });
   }
+  const token = hostingerMailTokenForMailbox(snapshot.integration, resourceId);
 
   let response: Awaited<ReturnType<typeof fetch>>;
   try {
@@ -2422,7 +2522,7 @@ apiRouter.post('/admin/hostinger/mailboxes/:resourceId/send-to-client', async (r
       method: 'POST',
       headers: {
         Accept: 'application/json',
-        Authorization: `******`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ to: [recipient], subject, text, ...(html ? { html } : {}) }),

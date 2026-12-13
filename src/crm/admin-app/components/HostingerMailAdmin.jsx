@@ -126,8 +126,16 @@ export function HostingerMailSettings({ onChanged }) {
   const run = async action => {
     setBusy(true); setError(''); setMessage('');
     try {
-      if (action === 'save') { if (!token.trim()) throw new Error('Enter an API token before saving.'); await saveHostingerMailIntegrationAdmin(token.trim()); setToken(''); setMessage('Hostinger Mail API token saved and validated.'); }
-      if (action === 'test') { const d = await testHostingerMailIntegrationAdmin(token.trim() || undefined); setMessage(d.message || 'Connection test completed.'); }
+      if (action === 'save') {
+        if (!token.trim()) throw new Error('Enter an API token before saving.');
+        const result = await saveHostingerMailIntegrationAdmin(token.trim());
+        setToken('');
+        const domain = result.integration?.domain;
+        setMessage(domain
+          ? `${domain} connected. Existing email-order connections were preserved.`
+          : 'Hostinger Mail API token saved and validated.');
+      }
+      if (action === 'test') { const d = await testHostingerMailIntegrationAdmin(token.trim() || undefined); setMessage(d.integration?.domain ? `${d.integration.domain} connection verified.` : d.message || 'Connection test completed.'); }
       if (action === 'remove') { if (!window.confirm('Remove the Hostinger Mail API configuration? Existing mailbox assignments will remain, but mail access may stop.')) return; await removeHostingerMailIntegrationAdmin(); setToken(''); setMessage('Integration configuration removed.'); }
       await refresh();
       onChanged?.();
@@ -137,13 +145,14 @@ export function HostingerMailSettings({ onChanged }) {
   const configured = Boolean(status?.configured);
   const connected = status?.status === 'connected';
   return <section className="crm-settings-panel" aria-label="Hostinger Mail API configuration">
-    <div className="crm-settings-section-head"><div><h3><Mail size={17}/> Hostinger Mail API</h3><p>Connect Codex Dynamics to the Hostinger Mail API. Credentials are sent directly to the server and never retained in this form.</p></div><span className={`crm-status-pill ${connected?'saved':'unsaved'}`}><span className="crm-status-pulse" style={{background:connected?'#30D158':undefined}}/>{statusCopy[status?.status] || 'Checking status'}</span></div>
+    <div className="crm-settings-section-head"><div><h3><Mail size={17}/> Hostinger Mail API</h3><p>Each Hostinger email order needs its own Mail API token. Add each order here; connecting one preserves the others.</p></div><span className={`crm-status-pill ${connected?'saved':'unsaved'}`}><span className="crm-status-pulse" style={{background:connected?'#30D158':undefined}}/>{statusCopy[status?.status] || 'Checking status'}</span></div>
     {error && <div role="alert" className="crm-mail-admin-alert error"><AlertCircle size={16}/>{error}</div>}
     {message && <div role="status" className="crm-mail-admin-alert success"><CheckCircle2 size={16}/>{message}</div>}
-    <div className="crm-mail-admin-status"><div><span>Configuration</span><strong>{configured ? 'Configured' : 'Not configured'}</strong></div><div><span>API key</span><strong>{configured ? (status?.maskedToken || 'Stored securely') : 'None stored'}</strong></div><div><span>Hostinger mailboxes</span><strong>{status?.mailboxCount ?? '—'}</strong></div><div><span>Last tested</span><strong>{dateLabel(status?.lastTestedAt)}</strong></div><div><span>Last successful</span><strong>{dateLabel(status?.lastSuccessAt)}</strong></div></div>
-    <div className="crm-mail-admin-callout"><ShieldCheck size={18}/><span>Use a Hostinger Mail API token. It is stored by the backend, never saved in browser storage, and never returned to the page.</span></div>
-    <label className="crm-settings-field"><span>{configured?'Replace API token':'API token'}</span><input type="password" autoComplete="new-password" value={token} onChange={e=>setToken(e.target.value)} placeholder={configured?'Enter a new token to rotate':'Paste Hostinger Mail API token'} className="crm-settings-input" /></label>
-    <div className="crm-mail-admin-actions"><button type="button" disabled={busy||!token.trim()} onClick={()=>void run('save')} className="crm-mail-primary">{busy?'Saving…':configured?'Save new token':'Save and validate token'}</button><button type="button" disabled={busy} onClick={()=>void run('test')} className="crm-mail-secondary"><RefreshCw size={14}/>{busy?'Working…':'Test connection'}</button>{configured&&<button type="button" disabled={busy} onClick={()=>void run('remove')} className="crm-mail-danger"><Trash2 size={14}/>Remove configuration</button>}</div>
+    <div className="crm-mail-admin-status"><div><span>Connected email orders</span><strong>{status?.connections?.length ?? (configured ? 1 : 0)}</strong></div><div><span>Hostinger mailboxes</span><strong>{status?.mailboxCount ?? '—'}</strong></div><div><span>Last tested</span><strong>{dateLabel(status?.lastTestedAt)}</strong></div><div><span>Last successful</span><strong>{dateLabel(status?.lastSuccessAt)}</strong></div></div>
+    {status?.connections?.length > 0 && <div className="crm-mail-admin-callout"><ShieldCheck size={18}/><span>Connected orders: {status.connections.map(connection => `${connection.domain || 'Unknown domain'} (${connection.mailboxCount} mailboxes)`).join(' · ')}</span></div>}
+    <div className="crm-mail-admin-callout"><ShieldCheck size={18}/><span>Create the token in that email order’s Agentic Mail → API access settings. Tokens are stored by the backend and never returned to this page.</span></div>
+    <label className="crm-settings-field"><span>{configured?'Add or replace an email-order token':'Email-order API token'}</span><input type="password" autoComplete="new-password" value={token} onChange={e=>setToken(e.target.value)} placeholder="Paste Hostinger Mail API token" className="crm-settings-input" /></label>
+    <div className="crm-mail-admin-actions"><button type="button" disabled={busy||!token.trim()} onClick={()=>void run('save')} className="crm-mail-primary">{busy?'Connecting…':configured?'Connect email order':'Connect and validate token'}</button><button type="button" disabled={busy} onClick={()=>void run('test')} className="crm-mail-secondary"><RefreshCw size={14}/>{busy?'Working…':'Test connection'}</button>{configured&&<button type="button" disabled={busy} onClick={()=>void run('remove')} className="crm-mail-danger"><Trash2 size={14}/>Remove all connections</button>}</div>
   </section>;
 }
 

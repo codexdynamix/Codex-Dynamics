@@ -28,6 +28,7 @@ import {
 } from '../adminApi.js';
 import { useConfirmDialog } from './ConfirmModal/ConfirmModal.jsx';
 import { ClientEmailAccounts, CommunicationActionModal } from './HostingerMailAdmin.jsx';
+import ClientAccessEditor from './ClientAccessEditor.jsx';
 import ClientProfileTabs from './ClientProfileTabs.jsx';
 import ClientSupportTickets from './ClientSupportTickets.jsx';
 
@@ -770,6 +771,14 @@ export default function ClientProfileModal({
 
           {isSuperAdmin && profileViewTab === 'mailboxes' && (
             <ClientEmailAccounts client={client} clients={data?.clients || []} />
+          )}
+
+          {isSuperAdmin && profileViewTab === 'websites' && (
+            <ClientAccessEditor
+              clientId={client.id}
+              showNotification={showNotification}
+              canEdit
+            />
           )}
 
           {/* TAB 1: CLIENT SECURITY */}

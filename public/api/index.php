@@ -585,16 +585,107 @@ function hostingerMailIntegration(): array {
     return MongoService::findOne('hostinger_mail_integrations', []) ?: [];
 }
 
+function hostingerMailMailboxAddress(array|string $mailbox): string {
+    if (is_string($mailbox)) return trim($mailbox);
+    return trim((string)($mailbox['address'] ?? $mailbox['email'] ?? $mailbox['emailAddress'] ?? $mailbox['username'] ?? ''));
+}
+
+function hostingerMailMailboxResourceId(array|string $mailbox): string {
+    if (is_string($mailbox)) return trim($mailbox);
+    return trim((string)($mailbox['resourceId'] ?? $mailbox['id'] ?? $mailbox['mailboxId'] ?? $mailbox['mailbox_id'] ?? hostingerMailMailboxAddress($mailbox)));
+}
+
+function hostingerMailOrderDomain(array $mailboxes): string {
+    foreach ($mailboxes as $mailbox) {
+        $address = strtolower(hostingerMailMailboxAddress($mailbox));
+        $separator = strrpos($address, '@');
+        if ($separator !== false && $separator < strlen($address) - 1) {
+            return substr($address, $separator + 1);
+        }
+    }
+    return '';
+}
+
+function hostingerMailNormalizeArray(mixed $value): array {
+    if ($value instanceof \Traversable) {
+        $value = iterator_to_array($value);
+    } elseif (is_object($value)) {
+        $value = (array)$value;
+    }
+    if (!is_array($value)) return [];
+    foreach ($value as $key => $item) {
+        if (is_array($item) || is_object($item)) {
+            $value[$key] = hostingerMailNormalizeArray($item);
+        }
+    }
+    return $value;
+}
+
+function hostingerMailConnections(array $integration): array {
+    $connections = hostingerMailNormalizeArray($integration['connections'] ?? []);
+    if (!$connections && !empty($integration['token'])) {
+        $mailboxes = hostingerMailNormalizeArray($integration['mailboxes'] ?? []);
+        $domain = hostingerMailOrderDomain($mailboxes);
+        $connections[] = [
+            'id' => $domain ?: 'legacy',
+            'domain' => $domain,
+            'token' => (string)$integration['token'],
+            'mailboxes' => $mailboxes,
+        ];
+    }
+    return array_values(array_filter($connections, static fn(mixed $connection): bool =>
+        is_array($connection) && trim((string)($connection['token'] ?? '')) !== ''
+    ));
+}
+
+function hostingerMailTokenForMailbox(array $integration, string $resourceId): string {
+    foreach (hostingerMailConnections($integration) as $connection) {
+        foreach (($connection['mailboxes'] ?? []) as $mailbox) {
+            if (hostingerMailMailboxResourceId($mailbox) === $resourceId) {
+                return (string)$connection['token'];
+            }
+        }
+    }
+    jsonOut(['ok' => false, 'error' => 'No connected Hostinger Mail token can access this mailbox. Sync the mailbox orders and try again.'], 503);
+}
+
 function hostingerMailMailboxList(array $integration): array {
-    $token = trim((string)($integration['token'] ?? ''));
-    if ($token === '') {
+    $connections = hostingerMailConnections($integration);
+    if (!$connections) {
         jsonOut(['ok' => false, 'error' => 'Hostinger Mail API is not configured. Save a valid token first.'], 503);
     }
-    $account = hostingerMailApiData(hostingerMailApiRequest($token));
-    if (!is_array($account['mailboxes'] ?? null)) {
-        jsonOut(['ok' => false, 'error' => 'Hostinger Mail API did not return a mailbox list.'], 502);
+    $allMailboxes = [];
+    $seen = [];
+    foreach ($connections as &$connection) {
+        $token = trim((string)$connection['token']);
+        $account = hostingerMailApiData(hostingerMailApiRequest($token));
+        if (!is_array($account['mailboxes'] ?? null)) {
+            jsonOut(['ok' => false, 'error' => 'Hostinger Mail API did not return a mailbox list.'], 502);
+        }
+        $connection['mailboxes'] = $account['mailboxes'];
+        $domain = hostingerMailOrderDomain($connection['mailboxes']);
+        if ($domain !== '') {
+            $connection['domain'] = $domain;
+            $connection['id'] = $domain;
+        }
+        foreach ($connection['mailboxes'] as $mailbox) {
+            $resourceId = hostingerMailMailboxResourceId($mailbox);
+            if ($resourceId === '' || isset($seen[$resourceId])) continue;
+            $seen[$resourceId] = true;
+            $allMailboxes[] = $mailbox;
+        }
     }
-    return $account['mailboxes'];
+    unset($connection);
+    $updated = [
+        'connections' => $connections,
+        'token' => (string)$connections[0]['token'],
+        'mailboxes' => $connections[0]['mailboxes'] ?? [],
+        'status' => 'connected',
+        'last_tested_at' => date('c'),
+        'last_success_at' => date('c'),
+    ];
+    MongoService::updateOne('hostinger_mail_integrations', [], $updated);
+    return $allMailboxes;
 }
 
 function hostingerMailClientIsActive(array $client): bool {
@@ -832,8 +923,8 @@ if ($path === '/admin/password-reset/request' && $method === 'POST') {
     }
 
     $integration = hostingerMailIntegration();
-    $token = trim((string)($integration['token'] ?? ''));
-    if ($token === '') {
+    $connections = hostingerMailConnections($integration);
+    if (!$connections) {
         jsonOut(['ok' => false, 'error' => 'Password recovery email is not configured.'], 503);
     }
     $mailboxes = hostingerMailMailboxList($integration);
@@ -846,10 +937,11 @@ if ($path === '/admin/password-reset/request' && $method === 'POST') {
         }
         if ($sender === null) $sender = $mailbox;
     }
-    $resourceId = trim((string)($sender['resourceId'] ?? $sender['id'] ?? $sender['mailboxId'] ?? ''));
+    $resourceId = hostingerMailMailboxResourceId($sender ?? []);
     if ($resourceId === '') {
         jsonOut(['ok' => false, 'error' => 'No sender mailbox is available for password recovery.'], 503);
     }
+    $token = hostingerMailTokenForMailbox(hostingerMailIntegration(), $resourceId);
     if ($mongoUri === '') {
         jsonOut(['ok' => false, 'error' => 'Password recovery is unavailable.'], 503);
     }
@@ -2767,15 +2859,26 @@ if (preg_match('#^/admin/accounting/([^/]+)$#', $path, $accountingMatch)) {
 // 7. Hostinger Mail & Mailboxes
 if ($path === '/admin/integrations/hostinger-mail' && $method === 'GET') {
     $integration = MongoService::findOne('hostinger_mail_integrations', []) ?: [];
-    $token = (string)($integration['token'] ?? '');
-    $mailboxes = $integration['mailboxes'] ?? [];
+    $connections = hostingerMailConnections($integration);
+    $mailboxCount = 0;
+    $connectionSummaries = [];
+    foreach ($connections as $connection) {
+        $mailboxes = is_array($connection['mailboxes'] ?? null) ? $connection['mailboxes'] : [];
+        $mailboxCount += count($mailboxes);
+        $connectionSummaries[] = [
+            'domain' => (string)($connection['domain'] ?? hostingerMailOrderDomain($mailboxes)),
+            'mailboxCount' => count($mailboxes),
+        ];
+    }
+    $token = (string)($connections[0]['token'] ?? '');
     jsonOut([
         'ok' => true,
         'integration' => [
-            'configured' => $token !== '',
-            'status' => $integration['status'] ?? ($token !== '' ? 'connection_error' : 'not_configured'),
+            'configured' => count($connections) > 0,
+            'status' => $integration['status'] ?? ($connections ? 'connection_error' : 'not_configured'),
             'maskedToken' => $token !== '' ? '••••••••' . substr($token, -4) : '',
-            'mailboxCount' => count($mailboxes),
+            'mailboxCount' => $mailboxCount,
+            'connections' => $connectionSummaries,
             'lastTestedAt' => $integration['last_tested_at'] ?? null,
             'lastSuccessAt' => $integration['last_success_at'] ?? null,
         ],
@@ -2784,30 +2887,44 @@ if ($path === '/admin/integrations/hostinger-mail' && $method === 'GET') {
 
 if ($path === '/admin/integrations/hostinger-mail/test' && $method === 'POST') {
     $integration = MongoService::findOne('hostinger_mail_integrations', []) ?: [];
-    $token = trim((string)($body['token'] ?? $integration['token'] ?? ''));
+    $connections = hostingerMailConnections($integration);
+    $token = trim((string)($body['token'] ?? ($connections[0]['token'] ?? '')));
     if ($token === '') {
         jsonOut(['ok' => false, 'error' => 'Enter a Hostinger Mail API token or save one first.'], 422);
     }
     $account = hostingerMailApiRequest($token);
-    $payload = $account['data'] ?? $account;
+    $payload = hostingerMailApiData($account);
     $mailboxes = is_array($payload['mailboxes'] ?? null) ? $payload['mailboxes'] : [];
     $now = date('c');
-    if (isset($integration['_id'])) unset($integration['_id']);
-    $testedStoredToken = isset($integration['token']) && hash_equals((string)$integration['token'], $token);
+    $testedStoredToken = false;
+    foreach ($connections as &$connection) {
+        if (!hash_equals((string)$connection['token'], $token)) continue;
+        $connection['mailboxes'] = $mailboxes;
+        $connection['domain'] = hostingerMailOrderDomain($mailboxes);
+        $connection['id'] = $connection['domain'] ?: (string)($connection['id'] ?? 'legacy');
+        $testedStoredToken = true;
+        break;
+    }
+    unset($connection);
     if ($testedStoredToken) {
-        $integration['status'] = 'connected';
-        $integration['mailboxes'] = $mailboxes;
-        $integration['last_tested_at'] = $now;
-        $integration['last_success_at'] = $now;
-        MongoService::updateOne('hostinger_mail_integrations', [], $integration);
+        $integrationUpdates = [
+            'connections' => $connections,
+            'token' => (string)($connections[0]['token'] ?? ''),
+            'mailboxes' => $connections[0]['mailboxes'] ?? [],
+            'status' => 'connected',
+            'last_tested_at' => $now,
+            'last_success_at' => $now,
+        ];
+        MongoService::updateOne('hostinger_mail_integrations', [], $integrationUpdates);
     }
     jsonOut([
         'ok' => true,
         'message' => 'Hostinger Mail API connection verified.',
         'integration' => [
-            'configured' => isset($integration['token']) && $integration['token'] !== '',
+            'configured' => count($connections) > 0,
             'status' => $testedStoredToken ? 'connected' : ($integration['status'] ?? 'connection_error'),
             'mailboxCount' => count($mailboxes),
+            'domain' => hostingerMailOrderDomain($mailboxes),
             'lastTestedAt' => $now,
             'lastSuccessAt' => $now,
         ],
@@ -2819,30 +2936,59 @@ if ($path === '/admin/integrations/hostinger-mail' && $method === 'POST') {
     if ($token === '') {
         jsonOut(['ok' => false, 'error' => 'Enter a Hostinger Mail API token before saving.'], 422);
     }
-    $account = hostingerMailApiRequest($token);
-    $payload = $account['data'] ?? $account;
-    $mailboxes = is_array($payload['mailboxes'] ?? null) ? $payload['mailboxes'] : [];
+    $account = hostingerMailApiData(hostingerMailApiRequest($token));
+    $mailboxes = is_array($account['mailboxes'] ?? null) ? $account['mailboxes'] : [];
+    if (!$mailboxes) {
+        jsonOut(['ok' => false, 'error' => 'This token did not return any mailboxes. Select at least one mailbox when creating the Hostinger Mail API token.'], 422);
+    }
+    $domain = hostingerMailOrderDomain($mailboxes);
+    if ($domain === '') {
+        jsonOut(['ok' => false, 'error' => 'Could not identify the email order from the mailbox addresses returned by Hostinger.'], 422);
+    }
     $now = date('c');
     $integration = MongoService::findOne('hostinger_mail_integrations', []) ?: [];
-    if (isset($integration['_id'])) unset($integration['_id']);
-    $integration['token'] = $token;
-    $integration['status'] = 'connected';
-    $integration['mailboxes'] = $mailboxes;
-    $integration['last_tested_at'] = $now;
-    $integration['last_success_at'] = $now;
-    if (MongoService::findOne('hostinger_mail_integrations', []) !== null) {
-        MongoService::updateOne('hostinger_mail_integrations', [], $integration);
-    } else {
-        MongoService::insert('hostinger_mail_integrations', $integration);
+    $connections = hostingerMailConnections($integration);
+    $connection = [
+        'id' => $domain,
+        'domain' => $domain,
+        'token' => $token,
+        'mailboxes' => $mailboxes,
+        'lastTestedAt' => $now,
+        'lastSuccessAt' => $now,
+    ];
+    $replaced = false;
+    foreach ($connections as $index => $existing) {
+        $existingDomain = strtolower((string)($existing['domain'] ?? hostingerMailOrderDomain($existing['mailboxes'] ?? [])));
+        if ($existingDomain !== strtolower($domain)) continue;
+        $connections[$index] = $connection;
+        $replaced = true;
+        break;
     }
+    if (!$replaced) $connections[] = $connection;
+    $integrationUpdates = [
+        'connections' => $connections,
+        'token' => (string)$connections[0]['token'],
+        'mailboxes' => $connections[0]['mailboxes'] ?? [],
+        'status' => 'connected',
+        'last_tested_at' => $now,
+        'last_success_at' => $now,
+    ];
+    if (MongoService::findOne('hostinger_mail_integrations', []) !== null) {
+        MongoService::updateOne('hostinger_mail_integrations', [], $integrationUpdates);
+    } else {
+        MongoService::insert('hostinger_mail_integrations', $integrationUpdates);
+    }
+    $totalMailboxCount = array_sum(array_map(static fn(array $item): int => count($item['mailboxes'] ?? []), $connections));
     jsonOut([
         'ok' => true,
         'connected' => true,
         'integration' => [
             'configured' => true,
             'status' => 'connected',
-            'maskedToken' => '••••••••' . substr($token, -4),
-            'mailboxCount' => count($mailboxes),
+            'domain' => $domain,
+            'replacedConnection' => $replaced,
+            'mailboxCount' => $totalMailboxCount,
+            'connectionCount' => count($connections),
             'lastTestedAt' => $now,
             'lastSuccessAt' => $now,
         ],
@@ -2891,11 +3037,9 @@ if ($path === '/admin/hostinger/mailboxes' && $method === 'GET') {
 
 if (preg_match('#^/admin/hostinger/mailboxes/([^/]+)/stats$#', $path, $matches) && $method === 'GET') {
     $integration = hostingerMailIntegration();
-    $token = trim((string)($integration['token'] ?? ''));
-    if ($token === '') {
-        jsonOut(['ok' => false, 'error' => 'Hostinger Mail API is not configured. Save a valid token first.'], 503);
-    }
-    $resourceId = rawurlencode(rawurldecode($matches[1]));
+    $rawResourceId = rawurldecode($matches[1]);
+    $token = hostingerMailTokenForMailbox($integration, $rawResourceId);
+    $resourceId = rawurlencode($rawResourceId);
     $foldersResponse = hostingerMailApiRequest($token, '/api/v1/mailboxes/' . $resourceId . '/folders');
     $quotaResponse = hostingerMailApiRequest($token, '/api/v1/mailboxes/' . $resourceId . '/quota');
     $folders = hostingerMailApiData($foldersResponse);
@@ -3434,10 +3578,6 @@ if (preg_match('#^/admin/hostinger/mailboxes/([^/]+)/send-to-client$#', $path, $
         jsonOut(['ok' => false, 'error' => 'HTML message cannot exceed 50000 characters.'], 422);
     }
     $integration = hostingerMailIntegration();
-    $token = trim((string)($integration['token'] ?? ''));
-    if ($token === '') {
-        jsonOut(['ok' => false, 'error' => 'Hostinger Mail is not configured. Save a valid token first.'], 503);
-    }
     $providerMailboxes = hostingerMailMailboxList($integration);
     $mailbox = null;
     foreach ($providerMailboxes as $providerMailbox) {
@@ -3449,6 +3589,7 @@ if (preg_match('#^/admin/hostinger/mailboxes/([^/]+)/send-to-client$#', $path, $
     if ($mailbox === null) {
         jsonOut(['ok' => false, 'error' => 'The sender mailbox was not found in the connected Hostinger account.'], 404);
     }
+    $token = hostingerMailTokenForMailbox(hostingerMailIntegration(), $resourceId);
     $assignment = MongoService::findOne('client_mailboxes', [
         'providerMailboxId' => $resourceId,
     ]);
@@ -3503,10 +3644,7 @@ if (preg_match('#^/portal/mailboxes/([^/]+)(?:/(.*))?$#', $path, $mailRoute)) {
     }
     hostingerMailEnabledAssignment($clientId, $resourceId);
     $integration = hostingerMailIntegration();
-    $token = trim((string)($integration['token'] ?? ''));
-    if ($token === '') {
-        jsonOut(['ok' => false, 'error' => 'Hostinger Mail is not configured. Contact your administrator.'], 503);
-    }
+    $token = hostingerMailTokenForMailbox($integration, $resourceId);
     $providerMailbox = '/api/v1/mailboxes/' . rawurlencode($resourceId);
 
     if ($subPath === 'folders' && $method === 'GET') {

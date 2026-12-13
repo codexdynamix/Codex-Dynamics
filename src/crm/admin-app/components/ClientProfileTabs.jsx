@@ -5,12 +5,13 @@ const PROFILE_TABS = [
   { id: 'security', label: '🔒 Client Security' },
   { id: 'chat', label: '💬 Client Support' },
   { id: 'activity', label: '📊 Client Activity' },
+  { id: 'websites', label: 'Websites & Access' },
   { id: 'mailboxes', label: 'Email Accounts' },
 ];
 
 export default function ClientProfileTabs({ activeTab, onChange, chatCount, isSuperAdmin }) {
   const tabs = PROFILE_TABS
-    .filter((tab) => tab.id !== 'mailboxes' || isSuperAdmin)
+    .filter((tab) => !['mailboxes', 'websites'].includes(tab.id) || isSuperAdmin)
     .map((tab) => tab.id === 'chat' && chatCount
       ? { ...tab, label: `${tab.label} (${chatCount})` }
       : tab);
