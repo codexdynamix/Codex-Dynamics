@@ -134,7 +134,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
                   key={mailbox.emailAddress.toLowerCase()}
                   label={mailbox.displayName && mailbox.displayName !== mailbox.emailAddress
                     ? mailbox.displayName
-                    : emailAccounts.length > 1 ? `Assigned email ${index + 1}` : 'Email address'}
+                    : `Email ${index + 1}`}
                   value={mailbox.emailAddress}
                   keyName={`emailAddress-${index}`}
                 />
@@ -158,7 +158,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
             </div>
             <p className="text-[11px] leading-relaxed text-[#86868B]">
               {mailboxes.length > 0 && !access?.emailPassword
-                ? 'Your assigned mailboxes use a secure Hostinger connection. No mailbox password is stored or exposed in this portal.'
+                ? 'Your mailboxes use a secure Hostinger connection. No mailbox password is stored or exposed in this portal.'
                 : 'Your mailbox password is encrypted in storage and sent only to your authenticated client session when this page is opened.'}
             </p>
           </section>
