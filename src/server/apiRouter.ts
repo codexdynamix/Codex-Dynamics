@@ -3543,13 +3543,14 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     getMongoCollection('client_access').findOne({ clientId }),
   ]);
   const publicWebsiteUrl = String(access?.publicWebsiteUrl || '');
+  const websiteDomain = (() => {
+    try { return new URL(publicWebsiteUrl).hostname; } catch { return ''; }
+  })();
   const website = publicWebsiteUrl ? {
     id: `website_${clientId}`,
     clientId,
     name: String(portalClient.company || portalClient.name || 'Website'),
-    domain: (() => {
-      try { return new URL(publicWebsiteUrl).hostname; } catch { return ''; }
-    })(),
+    domain: websiteDomain,
     websiteUrl: publicWebsiteUrl,
     backOfficeUrl: String(access?.websiteUrl || ''),
     status: 'Configured',
@@ -3562,6 +3563,22 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     createdAt: String(access?.createdAt || ''),
     updatedAt: String(access?.updatedAt || ''),
   } : null;
+  const domains = websiteDomain ? [{
+    id: `domain_${clientId}`,
+    clientId,
+    websiteId: `website_${clientId}`,
+    domainName: websiteDomain,
+    registrar: 'Not specified',
+    registrationDate: '',
+    expirationDate: '',
+    renewalDate: '',
+    renewalStatus: 'Not Monitored',
+    sslStatus: publicWebsiteUrl.startsWith('https://') ? 'HTTPS' : 'Not monitored',
+    dnsStatus: 'Not monitored',
+    dnssecStatus: 'Not monitored',
+    autoRenew: null,
+    nameservers: [],
+  }] : [];
 
   res.json({
     ok: true,
@@ -3577,9 +3594,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     hosting: [
       { id: 'hst_1', domain: 'apexlogistics.io', plan: 'Enterprise Cloud', ssl: true, status: 'Active' },
     ],
-    domains: [
-      { id: 'dom_1', domain: 'apexlogistics.io', expires: '2027-10-12', autoRenew: true },
-    ],
+    domains,
     tickets,
     files: [],
     notifications: notifs,

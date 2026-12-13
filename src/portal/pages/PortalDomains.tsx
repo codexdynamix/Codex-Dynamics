@@ -65,6 +65,7 @@ export function PortalDomains({ client, onNavigate }: PortalDomainsProps) {
             const normalizedRenewalStatus = renewalStatus.toLowerCase();
             const requiresRenewalAction = normalizedRenewalStatus.includes('expiring') || normalizedRenewalStatus.includes('manual renewal');
             const isInactive = normalizedRenewalStatus.includes('expired') || normalizedRenewalStatus.includes('cancelled');
+            const isMonitoredActive = ['active', 'auto-renew active'].includes(normalizedRenewalStatus);
             const renewalLabel = normalizedRenewalStatus.includes('expired')
               ? 'Expired'
               : normalizedRenewalStatus.includes('cancelled')
@@ -73,7 +74,14 @@ export function PortalDomains({ client, onNavigate }: PortalDomainsProps) {
                   ? 'Expiring Soon'
                   : normalizedRenewalStatus.includes('manual renewal')
                     ? 'Manual Renewal'
-                    : 'Active';
+                    : isMonitoredActive ? 'Active' : 'Not Monitored';
+            const renewalClass = isInactive
+              ? 'bg-[#FF3B30]/10 text-[#C62828] dark:text-[#FF6961]'
+              : requiresRenewalAction
+                ? 'bg-[#FF9F0A]/10 text-[#B26A00] dark:text-[#FF9F0A]'
+                : isMonitoredActive
+                  ? 'bg-[#30D158]/10 text-[#248A3D] dark:text-[#32D74B]'
+                  : 'bg-black/[0.05] text-[#86868B] dark:bg-white/[0.06] dark:text-[#A1A1A6]';
             
             // Safe nameserver string construction - guaranteed never to throw
             let nameserversList: string[] = [];
@@ -128,13 +136,7 @@ export function PortalDomains({ client, onNavigate }: PortalDomainsProps) {
                     </div>
 
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold flex items-center gap-1 shrink-0 ${
-                        isInactive
-                          ? 'bg-[#FF3B30]/10 text-[#C62828] dark:text-[#FF6961]'
-                          : requiresRenewalAction
-                            ? 'bg-[#FF9F0A]/10 text-[#B26A00] dark:text-[#FF9F0A]'
-                            : 'bg-[#30D158]/10 text-[#248A3D] dark:text-[#32D74B]'
-                      }`}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold flex items-center gap-1 shrink-0 ${renewalClass}`}
                     >
                       {isInactive || requiresRenewalAction ? <AlertTriangle size={11} /> : <CheckCircle2 size={11} />}
                       <span>{renewalLabel}</span>
@@ -152,8 +154,8 @@ export function PortalDomains({ client, onNavigate }: PortalDomainsProps) {
                     <div>
                       <div className="text-[10px] font-medium text-[#86868B]">Auto-Renew</div>
                       <div className="text-[#1D1D1F] dark:text-white font-medium mt-0.5 flex items-center gap-1">
-                        <span className={`size-1.5 rounded-full ${dom?.autoRenew ? 'bg-[#30D158]' : 'bg-[#FF9F0A]'}`} />
-                        <span>{dom?.autoRenew ? 'Enabled' : 'Manual'}</span>
+                        <span className={`size-1.5 rounded-full ${dom?.autoRenew == null ? 'bg-[#86868B]' : dom.autoRenew ? 'bg-[#30D158]' : 'bg-[#FF9F0A]'}`} />
+                        <span>{dom?.autoRenew == null ? 'Not monitored' : dom.autoRenew ? 'Enabled' : 'Manual'}</span>
                       </div>
                     </div>
                   </div>

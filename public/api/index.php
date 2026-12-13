@@ -2518,6 +2518,7 @@ if (str_starts_with($path, '/portal/data')) {
     ], 1000) : [];
     $access = MongoService::findOne('client_access', ['clientId' => $clientId]);
     $publicWebsiteUrl = (string)($access['publicWebsiteUrl'] ?? '');
+    $domain = '';
     $website = null;
     if ($publicWebsiteUrl !== '') {
         $domain = (string)(parse_url($publicWebsiteUrl, PHP_URL_HOST) ?? '');
@@ -2539,6 +2540,25 @@ if (str_starts_with($path, '/portal/data')) {
             'updatedAt' => (string)($access['updatedAt'] ?? ''),
         ];
     }
+    $domains = [];
+    if ($domain !== '') {
+        $domains[] = [
+            'id' => 'domain_' . $clientId,
+            'clientId' => $clientId,
+            'websiteId' => 'website_' . $clientId,
+            'domainName' => $domain,
+            'registrar' => 'Not specified',
+            'registrationDate' => '',
+            'expirationDate' => '',
+            'renewalDate' => '',
+            'renewalStatus' => 'Not Monitored',
+            'sslStatus' => str_starts_with(strtolower($publicWebsiteUrl), 'https://') ? 'HTTPS' : 'Not monitored',
+            'dnsStatus' => 'Not monitored',
+            'dnssecStatus' => 'Not monitored',
+            'autoRenew' => null,
+            'nameservers' => [],
+        ];
+    }
     jsonOut([
         'ok' => true,
         'client' => $client,
@@ -2547,7 +2567,7 @@ if (str_starts_with($path, '/portal/data')) {
         'invoices' => [],
         'payments' => [],
         'hosting' => [],
-        'domains' => [],
+        'domains' => $domains,
         'tickets' => MongoService::getCollection('client_support_tickets', ['clientId' => $clientId], 500, 0, ['created_at' => -1]),
         'files' => [],
         'notifications' => [],

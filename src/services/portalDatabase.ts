@@ -159,11 +159,11 @@ export interface ClientDomain {
   registrationDate: string;
   expirationDate: string;
   renewalDate: string;
-  renewalStatus: 'Auto-Renew Active' | 'Expiring Soon - Action Required' | 'Manual Renewal Required';
+  renewalStatus: 'Auto-Renew Active' | 'Expiring Soon - Action Required' | 'Manual Renewal Required' | 'Not Monitored';
   sslStatus?: string;
   dnsStatus?: string;
   dnssecStatus?: string;
-  autoRenew: boolean;
+  autoRenew: boolean | null;
   nameservers: string[];
 }
 
