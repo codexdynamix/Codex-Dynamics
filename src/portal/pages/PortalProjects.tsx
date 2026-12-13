@@ -15,6 +15,12 @@ import {
 } from 'lucide-react';
 import { portalDb, type PortalClient, type ClientProject } from '../../services/portalDatabase';
 
+function formatProjectDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString();
+}
+
 interface PortalProjectsProps {
   client: PortalClient;
   onNavigate: (path: string) => void;
@@ -111,6 +117,8 @@ export function PortalProjects({ client, onNavigate }: PortalProjectsProps) {
             const isExpanded = expandedProjectId === proj.id;
             const milestones = Array.isArray(proj.milestones) ? proj.milestones : [];
             const recentUpdates = Array.isArray(proj.recentUpdates) ? proj.recentUpdates : [];
+            const startDate = formatProjectDate(proj.startDate);
+            const targetDate = formatProjectDate(proj.targetDate);
             return (
               <div
                 key={proj.id}
@@ -155,8 +163,8 @@ export function PortalProjects({ client, onNavigate }: PortalProjectsProps) {
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs text-[#86868B]">
-                    <span>Kicked off: {new Date(proj.startDate).toLocaleDateString()}</span>
-                    <span>Target Delivery: <strong className="text-[#1D1D1F] dark:text-white font-medium">{new Date(proj.targetDate).toLocaleDateString()}</strong></span>
+                    <span>{startDate ? `Kicked off: ${startDate}` : 'Start date not recorded'}</span>
+                    <span>Target Delivery: <strong className="text-[#1D1D1F] dark:text-white font-medium">{targetDate || 'Not set'}</strong></span>
                   </div>
                 </div>
 
