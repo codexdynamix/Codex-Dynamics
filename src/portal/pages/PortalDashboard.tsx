@@ -76,7 +76,7 @@ export function PortalDashboard({ client, onNavigate }: PortalDashboardProps) {
     });
   }
 
-  const expiringSoonDomain = domains.find((d) => d.renewalStatus.includes('Expiring Soon'));
+  const expiringSoonDomain = domains.find((d) => d.renewalStatus?.includes('Expiring Soon'));
   if (expiringSoonDomain) {
     actionItems.push({
       title: `Domain Renewal Alert: ${expiringSoonDomain.domainName}`,

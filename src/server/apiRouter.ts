@@ -1634,6 +1634,95 @@ apiRouter.post('/admin/settings/webhook-test', (_req: Request, res: Response) =>
 // ---------------------------------------------------------------------------
 // 7. ACCOUNTING & INVOICES
 // ---------------------------------------------------------------------------
+const assetDomainPattern = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+function normalizeAccountingAsset(
+  assetType: 'hosting' | 'domain',
+  input: any,
+  existing: any,
+  clientId: string,
+): { asset?: Record<string, any>; error?: string } {
+  const pick = (camel: string, snake: string, fallback: any = '') => (
+    input[camel] !== undefined ? input[camel]
+      : input[snake] !== undefined ? input[snake]
+        : existing?.[snake] !== undefined ? existing[snake]
+          : fallback
+  );
+  const text = (camel: string, snake: string, maxLength: number, fallback = '') => {
+    const value = String(pick(camel, snake, fallback) ?? '').trim();
+    return value.length <= maxLength ? value : null;
+  };
+  const date = (camel: string, snake: string) => {
+    const value = String(pick(camel, snake) ?? '').trim();
+    if (!value) return '';
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+      ? value
+      : null;
+  };
+  const currency = String(pick('currency', 'currency', 'USD') || 'USD').trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) return { error: 'Currency must be a valid three-letter code.' };
+
+  if (assetType === 'domain') {
+    const domainName = String(pick('domainName', 'domain_name') ?? '').trim().toLowerCase().replace(/\.$/, '');
+    if (!assetDomainPattern.test(domainName)) return { error: 'Enter a valid domain name without a URL or path.' };
+    const expirationDate = date('expirationDate', 'expiration_date');
+    if (expirationDate === null) return { error: 'Domain expiry date must be a valid calendar date.' };
+    if (!expirationDate) return { error: 'A valid domain expiry date is required.' };
+    return {
+      asset: {
+        clientId,
+        client_id: clientId,
+        domain_name: domainName,
+        expiration_date: expirationDate,
+      },
+    };
+  }
+
+  const websiteName = text('websiteName', 'website_name', 191);
+  const provider = text('provider', 'provider', 191);
+  const plan = text('plan', 'plan', 191);
+  const status = String(pick('status', 'status', 'Active') || 'Active').trim();
+  const startDate = date('startDate', 'start_date');
+  const renewalDate = date('renewalDate', 'renewal_date');
+  const billingFrequency = String(pick('billingFrequency', 'billing_frequency', 'Monthly') || 'Monthly').trim();
+  const amountInput = pick('amount', 'amount', 0);
+  const amount = Number(amountInput);
+  const serverRegion = text('serverRegion', 'server_region', 191);
+  const ipAddress = text('ipAddress', 'ip_address', 191);
+  const uptime = text('uptime', 'uptime', 64);
+  const autoRenewValue = pick('autoRenew', 'auto_renew', true);
+  if (!websiteName || !plan) return { error: 'Website name and hosting plan are required.' };
+  if (websiteName === null || provider === null || plan === null || serverRegion === null || ipAddress === null || uptime === null) {
+    return { error: 'Hosting details exceed the allowed field lengths.' };
+  }
+  if (!['Active', 'Maintenance', 'Suspended'].includes(status)) return { error: 'Select a valid hosting status.' };
+  if (startDate === null || renewalDate === null) return { error: 'Hosting dates must be valid calendar dates.' };
+  if (!['Monthly', 'Annual'].includes(billingFrequency)) return { error: 'Select a valid billing frequency.' };
+  if (!Number.isFinite(amount) || amount < 0 || amount > 100000000) return { error: 'Hosting amount must be between 0 and 100000000.' };
+  if (typeof autoRenewValue !== 'boolean') return { error: 'Auto-renewal must be enabled or disabled.' };
+  return {
+    asset: {
+      clientId,
+      client_id: clientId,
+      websiteId: String(pick('websiteId', 'websiteId', `website_${clientId}`) || `website_${clientId}`),
+      website_name: websiteName,
+      provider,
+      plan,
+      status,
+      start_date: startDate,
+      renewal_date: renewalDate,
+      billing_frequency: billingFrequency,
+      amount: Math.round(amount * 100) / 100,
+      currency,
+      auto_renew: autoRenewValue,
+      server_region: serverRegion,
+      ip_address: ipAddress,
+      uptime,
+    },
+  };
+}
+
 apiRouter.get('/admin/accounting/overview', async (req: Request, res: Response) => {
   if (!(await requireAdminStaff(req, res))) return;
   const [allClients, invoices, payments] = await Promise.all([
@@ -1682,9 +1771,12 @@ apiRouter.get('/admin/accounting/:clientId', async (req: Request, res: Response)
   const clientId = req.params.clientId;
   const client = await getMongoCollection('clients').findOne({ id: clientId });
   if (!client) return res.status(404).json({ ok: false, error: 'Client not found.' });
-  const [invoices, payments] = await Promise.all([
+  const clientAssetFilter = { $or: [{ clientId }, { client_id: clientId }] };
+  const [invoices, payments, hosting, domains] = await Promise.all([
     getMongoCollection('invoices').find({ $or: [{ clientId }, { client_id: clientId }] }),
     getMongoCollection('payments').find({ $or: [{ clientId }, { client_id: clientId }] }),
+    getMongoCollection('client_hosting').find(clientAssetFilter),
+    getMongoCollection('client_domains').find(clientAssetFilter),
   ]);
   const validPayments = payments.filter((payment) => !['voided', 'cancelled'].includes(String(payment.status || '').toLowerCase()));
   const total = invoices.reduce((sum, invoice) => sum + (Number(invoice.total ?? invoice.amount) || 0), 0);
@@ -1693,6 +1785,8 @@ apiRouter.get('/admin/accounting/:clientId', async (req: Request, res: Response)
     ok: true,
     invoices,
     payments,
+    hosting,
+    domains,
     client: { id: clientId, name: client.name || client.company || '', email: client.email || '' },
     summary: { total, paid: validPayments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0), balance },
   });
@@ -1829,6 +1923,68 @@ apiRouter.post('/admin/accounting/:clientId', async (req: Request, res: Response
   }
 
   return res.status(422).json({ ok: false, error: 'Accounting record type must be invoice or payment.' });
+});
+
+apiRouter.post('/admin/accounting/:clientId/assets/:assetType', async (req: Request, res: Response) => {
+  const staff = await requireAdminStaff(req, res);
+  if (!staff) return;
+  const clientId = String(req.params.clientId || '').trim();
+  const assetType = req.params.assetType;
+  if (assetType !== 'hosting' && assetType !== 'domain') {
+    return res.status(404).json({ ok: false, error: 'Unsupported client asset type.' });
+  }
+  const client = await getMongoCollection('clients').findOne({ id: clientId });
+  if (!client) return res.status(404).json({ ok: false, error: 'Client not found.' });
+  const normalized = normalizeAccountingAsset(assetType, req.body || {}, null, clientId);
+  if (!normalized.asset) return res.status(422).json({ ok: false, error: normalized.error });
+  const collection = getMongoCollection(assetType === 'domain' ? 'client_domains' : 'client_hosting');
+  if (assetType === 'domain') {
+    const clientAssets = await collection.find({ $or: [{ clientId }, { client_id: clientId }] });
+    if (clientAssets.some((asset) => String(asset.domain_name || '').toLowerCase() === normalized.asset!.domain_name)) {
+      return res.status(409).json({ ok: false, error: 'This domain is already linked to the client.' });
+    }
+  }
+  const now = new Date().toISOString();
+  const asset = {
+    ...normalized.asset,
+    id: randomUUID(),
+    created_at: now,
+    updated_at: now,
+    created_by: staff.id,
+    updated_by: staff.id,
+  };
+  await collection.insertOne(asset);
+  return res.status(201).json({ ok: true, asset });
+});
+
+apiRouter.put('/admin/accounting/:clientId/assets/:assetType/:assetId', async (req: Request, res: Response) => {
+  const staff = await requireAdminStaff(req, res);
+  if (!staff) return;
+  const clientId = String(req.params.clientId || '').trim();
+  const assetType = req.params.assetType;
+  const assetId = String(req.params.assetId || '').trim();
+  if (assetType !== 'hosting' && assetType !== 'domain') {
+    return res.status(404).json({ ok: false, error: 'Unsupported client asset type.' });
+  }
+  const client = await getMongoCollection('clients').findOne({ id: clientId });
+  if (!client) return res.status(404).json({ ok: false, error: 'Client not found.' });
+  const collection = getMongoCollection(assetType === 'domain' ? 'client_domains' : 'client_hosting');
+  const ownerFilter = { id: assetId, $or: [{ clientId }, { client_id: clientId }] };
+  const existing = await collection.findOne(ownerFilter);
+  if (!existing) return res.status(404).json({ ok: false, error: 'Client asset not found.' });
+  const normalized = normalizeAccountingAsset(assetType, req.body || {}, existing, clientId);
+  if (!normalized.asset) return res.status(422).json({ ok: false, error: normalized.error });
+  if (assetType === 'domain') {
+    const clientAssets = await collection.find({ $or: [{ clientId }, { client_id: clientId }] });
+    if (clientAssets.some((asset) => asset.id !== assetId && String(asset.domain_name || '').toLowerCase() === normalized.asset!.domain_name)) {
+      return res.status(409).json({ ok: false, error: 'This domain is already linked to the client.' });
+    }
+  }
+  const now = new Date().toISOString();
+  const updates = { ...normalized.asset, updated_at: now, updated_by: staff.id };
+  const result = await collection.updateOne(ownerFilter, { $set: updates });
+  if (!result.matchedCount) return res.status(404).json({ ok: false, error: 'Client asset could not be updated.' });
+  return res.json({ ok: true, asset: { ...existing, ...updates } });
 });
 
 apiRouter.all('/admin/accounting/:clientId/services', (_req: Request, res: Response) => {
@@ -3523,7 +3679,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
   if (String(req.query.client_id || '') !== clientId) {
     return res.status(403).json({ ok: false, error: 'You do not have permission to load this client data.' });
   }
-  const [client, projects, tickets, notifs, msgs, access] = await Promise.all([
+  const [client, projects, tickets, notifs, msgs, access, storedDomains] = await Promise.all([
     Promise.resolve(portalClient),
     clientId ? getMongoCollection('client_projects').find({
       $and: [
@@ -3541,6 +3697,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     getMongoCollection('notifications').find(),
     getMongoCollection('messages').find(),
     getMongoCollection('client_access').findOne({ clientId }),
+    getMongoCollection('client_domains').find({ $or: [{ clientId }, { client_id: clientId }] }, { sort: { created_at: -1 } }),
   ]);
   const publicWebsiteUrl = String(access?.publicWebsiteUrl || '');
   const websiteDomain = (() => {
@@ -3563,22 +3720,13 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     createdAt: String(access?.createdAt || ''),
     updatedAt: String(access?.updatedAt || ''),
   } : null;
-  const domains = websiteDomain ? [{
-    id: `domain_${clientId}`,
+  const domains = storedDomains.map((domain) => ({
+    id: String(domain.id || ''),
     clientId,
-    websiteId: `website_${clientId}`,
-    domainName: websiteDomain,
-    registrar: 'Not specified',
-    registrationDate: '',
-    expirationDate: '',
-    renewalDate: '',
-    renewalStatus: 'Not Monitored',
-    sslStatus: publicWebsiteUrl.startsWith('https://') ? 'HTTPS' : 'Not monitored',
-    dnsStatus: 'Not monitored',
-    dnssecStatus: 'Not monitored',
-    autoRenew: null,
-    nameservers: [],
-  }] : [];
+    websiteId: String(domain.websiteId || domain.website_id || `website_${clientId}`),
+    domainName: String(domain.domain_name || domain.domainName || ''),
+    expirationDate: String(domain.expiration_date || domain.expirationDate || ''),
+  }));
 
   res.json({
     ok: true,

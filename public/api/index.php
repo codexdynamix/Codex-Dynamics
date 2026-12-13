@@ -2518,6 +2518,7 @@ if (str_starts_with($path, '/portal/data')) {
     ], 1000) : [];
     $access = MongoService::findOne('client_access', ['clientId' => $clientId]);
     $publicWebsiteUrl = (string)($access['publicWebsiteUrl'] ?? '');
+    $storedDomains = MongoService::getCollection('client_domains', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['created_at' => -1]);
     $domain = '';
     $website = null;
     if ($publicWebsiteUrl !== '') {
@@ -2540,25 +2541,15 @@ if (str_starts_with($path, '/portal/data')) {
             'updatedAt' => (string)($access['updatedAt'] ?? ''),
         ];
     }
-    $domains = [];
-    if ($domain !== '') {
-        $domains[] = [
-            'id' => 'domain_' . $clientId,
+    $domains = array_map(static function (array $record) use ($clientId): array {
+        return [
+            'id' => (string)($record['id'] ?? ''),
             'clientId' => $clientId,
-            'websiteId' => 'website_' . $clientId,
-            'domainName' => $domain,
-            'registrar' => 'Not specified',
-            'registrationDate' => '',
-            'expirationDate' => '',
-            'renewalDate' => '',
-            'renewalStatus' => 'Not Monitored',
-            'sslStatus' => str_starts_with(strtolower($publicWebsiteUrl), 'https://') ? 'HTTPS' : 'Not monitored',
-            'dnsStatus' => 'Not monitored',
-            'dnssecStatus' => 'Not monitored',
-            'autoRenew' => null,
-            'nameservers' => [],
+            'websiteId' => (string)($record['websiteId'] ?? $record['website_id'] ?? 'website_' . $clientId),
+            'domainName' => (string)($record['domain_name'] ?? $record['domainName'] ?? ''),
+            'expirationDate' => (string)($record['expiration_date'] ?? $record['expirationDate'] ?? ''),
         ];
-    }
+    }, $storedDomains);
     jsonOut([
         'ok' => true,
         'client' => $client,
@@ -2735,6 +2726,91 @@ if ($path === '/admin/accounting/overview') {
     ]);
 }
 
+function accountingAssetInput(array $source, string $camel, string $snake, array $existing = [], mixed $default = ''): mixed {
+    if (array_key_exists($camel, $source)) return $source[$camel];
+    if (array_key_exists($snake, $source)) return $source[$snake];
+    return $existing[$snake] ?? $default;
+}
+
+function accountingAssetDate(mixed $value): ?string {
+    $value = trim((string)($value ?? ''));
+    if ($value === '') return '';
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) return null;
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    $errors = DateTimeImmutable::getLastErrors();
+    if ($date === false || ($errors !== false && ($errors['warning_count'] || $errors['error_count'])) || $date->format('Y-m-d') !== $value) {
+        return null;
+    }
+    return $value;
+}
+
+function normalizeAccountingAsset(string $assetType, array $source, ?array $existing, string $clientId): array {
+    $existing = $existing ?? [];
+    $text = static function (string $camel, string $snake, int $maxLength, string $default = '') use ($source, $existing): ?string {
+        $value = trim((string)(accountingAssetInput($source, $camel, $snake, $existing, $default) ?? ''));
+        return strlen($value) <= $maxLength ? $value : null;
+    };
+    $currency = strtoupper(trim((string)(accountingAssetInput($source, 'currency', 'currency', $existing, 'USD') ?: 'USD')));
+    if (!preg_match('/^[A-Z]{3}$/', $currency)) jsonOut(['ok' => false, 'error' => 'Currency must be a valid three-letter code.'], 422);
+
+    if ($assetType === 'domain') {
+        $domainName = strtolower(rtrim(trim((string)accountingAssetInput($source, 'domainName', 'domain_name', $existing)), '.'));
+        $domainPattern = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i';
+        if (!preg_match($domainPattern, $domainName)) jsonOut(['ok' => false, 'error' => 'Enter a valid domain name without a URL or path.'], 422);
+        $expirationDate = accountingAssetDate(accountingAssetInput($source, 'expirationDate', 'expiration_date', $existing));
+        if ($expirationDate === null) jsonOut(['ok' => false, 'error' => 'Domain expiry date must be a valid calendar date.'], 422);
+        if ($expirationDate === '') jsonOut(['ok' => false, 'error' => 'A domain expiry date is required.'], 422);
+        return [
+            'clientId' => $clientId,
+            'client_id' => $clientId,
+            'domain_name' => $domainName,
+            'expiration_date' => $expirationDate,
+        ];
+    }
+
+    $websiteName = $text('websiteName', 'website_name', 191);
+    $provider = $text('provider', 'provider', 191);
+    $plan = $text('plan', 'plan', 191);
+    if ($websiteName === null || $provider === null || $plan === null) {
+        jsonOut(['ok' => false, 'error' => 'Hosting details exceed the allowed field lengths.'], 422);
+    }
+    if ($websiteName === '' || $plan === '') jsonOut(['ok' => false, 'error' => 'Website name and hosting plan are required.'], 422);
+    $status = trim((string)(accountingAssetInput($source, 'status', 'status', $existing, 'Active') ?: 'Active'));
+    if (!in_array($status, ['Active', 'Maintenance', 'Suspended'], true)) jsonOut(['ok' => false, 'error' => 'Select a valid hosting status.'], 422);
+    $startDate = accountingAssetDate(accountingAssetInput($source, 'startDate', 'start_date', $existing));
+    $renewalDate = accountingAssetDate(accountingAssetInput($source, 'renewalDate', 'renewal_date', $existing));
+    if ($startDate === null || $renewalDate === null) jsonOut(['ok' => false, 'error' => 'Hosting dates must be valid calendar dates.'], 422);
+    $billingFrequency = trim((string)(accountingAssetInput($source, 'billingFrequency', 'billing_frequency', $existing, 'Monthly') ?: 'Monthly'));
+    if (!in_array($billingFrequency, ['Monthly', 'Annual'], true)) jsonOut(['ok' => false, 'error' => 'Select a valid billing frequency.'], 422);
+    $amountInput = accountingAssetInput($source, 'amount', 'amount', $existing, 0);
+    $amount = is_numeric($amountInput) ? (float)$amountInput : NAN;
+    if (!is_finite($amount) || $amount < 0 || $amount > 100000000) jsonOut(['ok' => false, 'error' => 'Hosting amount must be between 0 and 100000000.'], 422);
+    $autoRenew = accountingAssetInput($source, 'autoRenew', 'auto_renew', $existing, true);
+    if (!is_bool($autoRenew)) jsonOut(['ok' => false, 'error' => 'Auto-renewal must be enabled or disabled.'], 422);
+    $serverRegion = $text('serverRegion', 'server_region', 191);
+    $ipAddress = $text('ipAddress', 'ip_address', 191);
+    $uptime = $text('uptime', 'uptime', 64);
+    if ($serverRegion === null || $ipAddress === null || $uptime === null) jsonOut(['ok' => false, 'error' => 'Hosting details exceed the allowed field lengths.'], 422);
+    return [
+        'clientId' => $clientId,
+        'client_id' => $clientId,
+        'websiteId' => (string)(accountingAssetInput($source, 'websiteId', 'websiteId', $existing, 'website_' . $clientId) ?: 'website_' . $clientId),
+        'website_name' => $websiteName,
+        'provider' => $provider,
+        'plan' => $plan,
+        'status' => $status,
+        'start_date' => $startDate,
+        'renewal_date' => $renewalDate,
+        'billing_frequency' => $billingFrequency,
+        'amount' => round($amount, 2),
+        'currency' => $currency,
+        'auto_renew' => $autoRenew,
+        'server_region' => $serverRegion,
+        'ip_address' => $ipAddress,
+        'uptime' => $uptime,
+    ];
+}
+
 if (preg_match('#^/admin/accounting/([^/]+)$#', $path, $accountingMatch)) {
     $staff = chatStaffFromRequest();
     $clientId = rawurldecode($accountingMatch[1]);
@@ -2744,6 +2820,9 @@ if (preg_match('#^/admin/accounting/([^/]+)$#', $path, $accountingMatch)) {
     if ($method === 'GET') {
         $invoices = array_values(array_filter(MongoService::getCollection('invoices'), static fn(array $invoice): bool => (string)($invoice['clientId'] ?? $invoice['client_id'] ?? '') === $clientId));
         $payments = array_values(array_filter(MongoService::getCollection('payments'), static fn(array $payment): bool => (string)($payment['clientId'] ?? $payment['client_id'] ?? '') === $clientId));
+        $assetFilter = ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]];
+        $hosting = MongoService::getCollection('client_hosting', $assetFilter, 500, 0, ['created_at' => -1]);
+        $domains = MongoService::getCollection('client_domains', $assetFilter, 500, 0, ['created_at' => -1]);
         $validPayments = array_values(array_filter($payments, static fn(array $payment): bool => !in_array(strtolower((string)($payment['status'] ?? '')), ['voided', 'cancelled'], true)));
         $total = array_reduce($invoices, static fn(float $sum, array $invoice): float => $sum + (float)($invoice['total'] ?? $invoice['amount'] ?? 0), 0.0);
         $balance = array_reduce($invoices, static fn(float $sum, array $invoice): float => $sum + (float)($invoice['balance_due'] ?? $invoice['balanceDue'] ?? 0), 0.0);
@@ -2751,6 +2830,8 @@ if (preg_match('#^/admin/accounting/([^/]+)$#', $path, $accountingMatch)) {
             'ok' => true,
             'invoices' => $invoices,
             'payments' => $payments,
+            'hosting' => $hosting,
+            'domains' => $domains,
             'client' => ['id' => $clientId, 'name' => (string)($client['name'] ?? $client['company'] ?? ''), 'email' => (string)($client['email'] ?? '')],
             'summary' => ['total' => $total, 'paid' => array_reduce($validPayments, static fn(float $sum, array $payment): float => $sum + (float)($payment['amount'] ?? 0), 0.0), 'balance' => $balance],
         ]);
@@ -2886,6 +2967,53 @@ if (preg_match('#^/admin/accounting/([^/]+)$#', $path, $accountingMatch)) {
     }
 
     jsonOut(['ok' => false, 'error' => 'Accounting record type must be invoice or payment.'], 422);
+}
+
+if (preg_match('#^/admin/accounting/([^/]+)/assets/(hosting|domain)(?:/([^/]+))?$#', $path, $assetMatch)) {
+    $staff = chatStaffFromRequest();
+    $clientId = rawurldecode($assetMatch[1]);
+    $assetType = $assetMatch[2];
+    $assetId = isset($assetMatch[3]) ? rawurldecode($assetMatch[3]) : '';
+    $client = MongoService::findOne('clients', ['id' => $clientId]);
+    if ($client === null) jsonOut(['ok' => false, 'error' => 'Client not found.'], 404);
+    if (($method === 'POST' && $assetId !== '') || ($method === 'PUT' && $assetId === '')) {
+        jsonOut(['ok' => false, 'error' => 'Invalid client asset request.'], 400);
+    }
+    if ($method !== 'POST' && $method !== 'PUT') jsonOut(['ok' => false, 'error' => 'Method not allowed.'], 405);
+
+    $collectionName = $assetType === 'domain' ? 'client_domains' : 'client_hosting';
+    $ownerFilter = ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]];
+    if ($assetId !== '') {
+        $existing = MongoService::findOne($collectionName, ['id' => $assetId, '$or' => $ownerFilter['$or']]);
+        if ($existing === null) jsonOut(['ok' => false, 'error' => 'Client asset not found.'], 404);
+    } else {
+        $existing = null;
+    }
+    $asset = normalizeAccountingAsset($assetType, is_array($body) ? $body : [], $existing, $clientId);
+    if ($assetType === 'domain') {
+        $clientDomains = MongoService::getCollection($collectionName, $ownerFilter, 500);
+        foreach ($clientDomains as $domain) {
+            if (($assetId === '' || (string)($domain['id'] ?? '') !== $assetId) && strtolower((string)($domain['domain_name'] ?? '')) === $asset['domain_name']) {
+                jsonOut(['ok' => false, 'error' => 'This domain is already linked to the client.'], 409);
+            }
+        }
+    }
+    $now = date('c');
+    $staffId = (string)($staff['id'] ?? $staff['staff_id'] ?? '');
+    if ($assetId === '') {
+        $asset['id'] = ($assetType === 'domain' ? 'dom_' : 'host_') . bin2hex(random_bytes(12));
+        $asset['created_at'] = $now;
+        $asset['updated_at'] = $now;
+        $asset['created_by'] = $staffId;
+        $asset['updated_by'] = $staffId;
+        $created = MongoService::insert($collectionName, $asset);
+        jsonOut(['ok' => true, 'asset' => $created], 201);
+    }
+
+    $updates = $asset + ['updated_at' => $now, 'updated_by' => $staffId];
+    $updatedCount = MongoService::updateOne($collectionName, ['id' => $assetId, '$or' => $ownerFilter['$or']], $updates);
+    if ($updatedCount < 1) jsonOut(['ok' => false, 'error' => 'Client asset could not be updated.'], 500);
+    jsonOut(['ok' => true, 'asset' => array_merge($existing, $updates)]);
 }
 
 // 7. Hostinger Mail & Mailboxes

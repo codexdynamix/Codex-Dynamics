@@ -46,16 +46,7 @@ const newTrackedAsset = (type, currency = 'USD') => type === 'hosting'
   }
   : {
     domainName: '',
-    registrar: 'Codex Managed',
-    registrationDate: today(),
     expirationDate: '',
-    renewalAmount: '',
-    currency,
-    renewalStatus: 'Auto-Renew Active',
-    sslStatus: '',
-    dnssecStatus: '',
-    autoRenew: true,
-    nameservers: '',
   };
 function normalizeInvoice(row) {
   let items = row.line_items || row.lineItems || [];
@@ -143,6 +134,7 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
   const [assetEditing, setAssetEditing] = useState(null);
   const [assetDraft, setAssetDraft] = useState({ amount: '', currency: 'USD' });
   const [creatingAsset, setCreatingAsset] = useState('');
+  const [editingTrackedAsset, setEditingTrackedAsset] = useState(null);
   const [trackedAssetForm, setTrackedAssetForm] = useState(newTrackedAsset('hosting'));
   const [voidingPayment, setVoidingPayment] = useState(null);
   const [voidReason, setVoidReason] = useState('');
@@ -171,6 +163,9 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
   useEffect(() => {
     setMode(initialMode || '');
     setFollowupInvoice(null);
+    setAssetEditing(null);
+    setCreatingAsset('');
+    setEditingTrackedAsset(null);
     load();
   }, [clientId, initialMode]);
 
@@ -320,6 +315,8 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
     }
   };
   const startEditingAsset = (line) => {
+    setCreatingAsset('');
+    setEditingTrackedAsset(null);
     setAssetEditing(line);
     setAssetDraft({ amount: line.amount == null ? '' : String(line.amount), currency: line.currency || 'USD' });
   };
@@ -346,26 +343,29 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
   };
   const saveTrackedAsset = async (event) => {
     event.preventDefault();
-    if (!creatingAsset) return;
+    const assetType = editingTrackedAsset?.assetType || creatingAsset;
+    if (!assetType) return;
     setBusy(true);
     setError('');
     try {
-      const payload = creatingAsset === 'hosting'
+      const payload = assetType === 'hosting'
         ? { ...trackedAssetForm, amount: trackedAssetForm.amount === '' ? 0 : Number(trackedAssetForm.amount) }
-        : {
-          ...trackedAssetForm,
-          renewalAmount: trackedAssetForm.renewalAmount === '' ? null : Number(trackedAssetForm.renewalAmount),
-          nameservers: trackedAssetForm.nameservers.split(/[\r\n,]+/).map((value) => value.trim()).filter(Boolean),
-        };
-      await createClientAccountingAsset(clientId, creatingAsset, payload);
-      const createdType = creatingAsset;
+        : { domainName: trackedAssetForm.domainName.trim(), expirationDate: trackedAssetForm.expirationDate };
+      if (editingTrackedAsset) {
+        await updateClientAccountingAsset(clientId, assetType, editingTrackedAsset.id, payload);
+      } else {
+        await createClientAccountingAsset(clientId, assetType, payload);
+      }
+      const savedType = assetType;
+      const wasEditing = Boolean(editingTrackedAsset);
       setCreatingAsset('');
+      setEditingTrackedAsset(null);
       setTrackedAssetForm(newTrackedAsset('hosting', currency));
       await load();
       onSaved?.();
-      showNotification?.(createdType === 'hosting' ? 'Hosting plan added to this client.' : 'Domain added to this client.');
+      showNotification?.(wasEditing ? 'Domain updated.' : savedType === 'hosting' ? 'Hosting plan added to this client.' : 'Domain added to this client.');
     } catch (reason) {
-      setError(reason?.message || 'Could not add this client asset.');
+      setError(reason?.message || 'Could not save this client asset.');
     } finally {
       setBusy(false);
     }
@@ -396,8 +396,19 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
   };
   const serviceLines = [
     ...records.hosting.map((item) => ({ id: item.id, assetType: 'hosting', name: item.website_name || item.plan || 'Hosting', type: 'Hosting', detail: `${item.provider || 'Provider'} · ${item.billing_frequency || 'Recurring'} · ${item.status || 'Active'}`, amount: Number(item.amount || 0), currency: item.currency || 'USD', due: item.renewal_date })),
-    ...records.domains.map((item) => ({ id: item.id, assetType: 'domain', name: item.domain_name || 'Domain', type: 'Domain', detail: `${item.registrar || 'Registrar'} · ${item.renewal_status || 'Active'}`, amount: item.renewal_amount == null ? null : Number(item.renewal_amount), currency: item.currency || 'USD', due: item.expiration_date })),
+    ...records.domains.map((item) => ({ id: item.id, assetType: 'domain', name: item.domain_name || 'Domain', type: 'Domain', due: item.expiration_date })),
   ];
+  const activeTrackedAssetType = editingTrackedAsset?.assetType || creatingAsset;
+  const editDomainDetails = (domain) => {
+    setAssetEditing(null);
+    setCreatingAsset('');
+    setEditingTrackedAsset({ id: domain.id, assetType: 'domain' });
+    setTrackedAssetForm({
+      ...newTrackedAsset('domain', domain.currency || currency),
+      domainName: domain.domain_name || '',
+      expirationDate: dateInput(domain.expiration_date, ''),
+    });
+  };
 
   return (
     <div className="crm-inline-a507d6cce5">
@@ -665,21 +676,25 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
           {canEdit && <div className="crm-inline-0cac2cd08b">
             <button type="button" className="aw-button aw-button-quiet" onClick={() => {
               const next = creatingAsset === 'hosting' ? '' : 'hosting';
+              setAssetEditing(null);
+              setEditingTrackedAsset(null);
               setCreatingAsset(next);
               setTrackedAssetForm(newTrackedAsset(next || 'hosting', currency));
             }}>Add hosting</button>
             <button type="button" className="aw-button aw-button-quiet" onClick={() => {
               const next = creatingAsset === 'domain' ? '' : 'domain';
+              setAssetEditing(null);
+              setEditingTrackedAsset(null);
               setCreatingAsset(next);
               setTrackedAssetForm(newTrackedAsset(next || 'hosting', currency));
             }}>Add domain</button>
           </div>}
         </div>
-        {canEdit && creatingAsset && (
-          <form onSubmit={saveTrackedAsset} className="crm-accounting-panel" data-testid={`form-add-${creatingAsset}`}>
-            <h4 className="crm-inline-283098717c">Add {creatingAsset === 'hosting' ? 'hosting plan' : 'domain'}</h4>
+        {canEdit && activeTrackedAssetType && (
+          <form onSubmit={saveTrackedAsset} className="crm-accounting-panel" data-testid={`${editingTrackedAsset ? 'form-edit' : 'form-add'}-${activeTrackedAssetType}`}>
+            <h4 className="crm-inline-283098717c">{editingTrackedAsset ? 'Edit domain' : `Add ${activeTrackedAssetType === 'hosting' ? 'hosting plan' : 'domain'}`}</h4>
             <div className="crm-inline-f2f5079698">
-              {creatingAsset === 'hosting' ? <>
+              {activeTrackedAssetType === 'hosting' ? <>
                 <label className="crm-inline-309a4096b8">Website or service name
                   <input required maxLength={191} className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.websiteName} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, websiteName: event.target.value })} placeholder="Main website" />
                 </label>
@@ -731,60 +746,25 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
                 <label className="crm-inline-309a4096b8">Domain name
                   <input required maxLength={253} className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.domainName} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, domainName: event.target.value })} placeholder="example.com" />
                 </label>
-                <label className="crm-inline-309a4096b8">Registrar
-                  <input maxLength={191} className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.registrar} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, registrar: event.target.value })} placeholder="Registrar" />
-                </label>
-                <label className="crm-inline-309a4096b8">Registration date
-                  <input type="date" className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.registrationDate} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, registrationDate: event.target.value })} />
-                </label>
                 <label className="crm-inline-309a4096b8">Expiry date
-                  <input type="date" className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.expirationDate} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, expirationDate: event.target.value })} />
-                </label>
-                <label className="crm-inline-309a4096b8">Renewal status
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.renewalStatus} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, renewalStatus: event.target.value })}>
-                    {['Auto-Renew Active', 'Manual Renewal Required', 'Expiring Soon - Action Required', 'Expired', 'Cancelled'].map((value) => <option key={value}>{value}</option>)}
-                  </select>
-                </label>
-                <label className="crm-inline-309a4096b8">SSL status
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.sslStatus} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, sslStatus: event.target.value })}>
-                    <option value="">Not monitored</option><option value="Active">Active</option><option value="Expired">Expired</option><option value="Not installed">Not installed</option>
-                  </select>
-                </label>
-                <label className="crm-inline-309a4096b8">DNSSEC status
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.dnssecStatus} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, dnssecStatus: event.target.value })}>
-                    <option value="">Not monitored</option><option value="Active">Active</option><option value="Inactive">Inactive</option>
-                  </select>
-                </label>
-                <label className="crm-inline-309a4096b8">Annual renewal amount
-                  <input type="number" min="0" max="100000000" step="0.01" className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.renewalAmount} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, renewalAmount: event.target.value })} placeholder="Leave blank if unknown" />
-                </label>
-                <label className="crm-inline-309a4096b8">Currency
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.currency} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, currency: event.target.value })}>
-                    {['USD', 'EUR', 'GBP', 'UAH', 'CAD', 'AUD', 'CHF', 'PLN'].map((value) => <option key={value}>{value}</option>)}
-                  </select>
-                </label>
-                <label className="crm-inline-309a4096b8">Auto-renewal
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={String(trackedAssetForm.autoRenew)} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, autoRenew: event.target.value === 'true' })}>
-                    <option value="true">Enabled</option><option value="false">Manual renewal</option>
-                  </select>
-                </label>
-                <label className="crm-inline-309a4096b8">Nameservers
-                  <textarea rows={2} className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.nameservers} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, nameservers: event.target.value })} placeholder="ns1.example.com, ns2.example.com" />
+                  <input required type="date" className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.expirationDate} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, expirationDate: event.target.value })} />
                 </label>
               </>}
             </div>
             <div className="crm-inline-0cac2cd08b">
-              <button type="submit" className="aw-button aw-button-primary" disabled={busy} data-testid="button-save-tracked-asset">{busy ? 'Saving…' : `Add ${creatingAsset === 'hosting' ? 'hosting plan' : 'domain'}`}</button>
-              <button type="button" className="aw-button aw-button-quiet" disabled={busy} onClick={() => setCreatingAsset('')}>Cancel</button>
+              <button type="submit" className="aw-button aw-button-primary" disabled={busy} data-testid="button-save-tracked-asset">{busy ? 'Saving…' : editingTrackedAsset ? 'Save domain details' : `Add ${activeTrackedAssetType === 'hosting' ? 'hosting plan' : 'domain'}`}</button>
+              <button type="button" className="aw-button aw-button-quiet" disabled={busy} onClick={() => { setCreatingAsset(''); setEditingTrackedAsset(null); }}>Cancel</button>
             </div>
           </form>
         )}
         {serviceLines.length === 0 ? <p className="crm-inline-14ada2b4f3">No hosting plans or domains are linked to this client yet.</p> : (
           <div className="crm-inline-f2f5079698">
             {serviceLines.map((line, index) => <div key={`${line.type}-${line.id || index}`} className="crm-inline-b579a69c09" data-testid={`card-tracked-asset-${line.assetType}-${line.id}`}>
-              <strong className="crm-inline-7a459431c4">{line.name}</strong><div className="crm-inline-26fbcf6adb">{line.type} · {line.detail}</div>
-              <div className="crm-inline-eebee80252">{line.amount != null && line.amount > 0 ? `${money(line.amount, line.currency)} · ` : 'Not priced · '}Renewal {line.due || 'not set'}{line.type === 'Domain' && line.amount != null ? ' · annual' : ''}</div>
-              {canEdit && <button type="button" className="aw-row-action aw-edit-renewal" onClick={() => startEditingAsset(line)} data-testid={`button-edit-renewal-${line.assetType}-${line.id}`}>{line.amount != null && line.amount > 0 ? 'Edit renewal price' : 'Add renewal price'}</button>}
+              <strong className="crm-inline-7a459431c4">{line.name}</strong><div className="crm-inline-26fbcf6adb">{line.type}{line.detail ? ` · ${line.detail}` : ''}</div>
+              <div className="crm-inline-eebee80252">{line.type === 'Domain' ? `Expires ${line.due || 'not set'}` : `${line.amount != null && line.amount > 0 ? `${money(line.amount, line.currency)} · ` : 'Not priced · '}Renewal ${line.due || 'not set'}`}</div>
+              {line.assetType === 'domain'
+                ? canEdit && <button type="button" className="aw-row-action" onClick={() => editDomainDetails(records.domains.find((domain) => domain.id === line.id))} data-testid={`button-edit-domain-${line.id}`}>Edit domain</button>
+                : canEdit && <button type="button" className="aw-row-action aw-edit-renewal" onClick={() => startEditingAsset(line)} data-testid={`button-edit-renewal-${line.assetType}-${line.id}`}>{line.amount != null && line.amount > 0 ? 'Edit renewal price' : 'Add renewal price'}</button>}
             </div>)}
           </div>
         )}

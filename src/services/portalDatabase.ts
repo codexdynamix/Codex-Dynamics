@@ -153,18 +153,10 @@ export interface ClientHosting {
 export interface ClientDomain {
   id: string;
   clientId: string;
-  websiteId: string;
+  websiteId?: string;
   domainName: string;
-  registrar: string;
-  registrationDate: string;
   expirationDate: string;
-  renewalDate: string;
-  renewalStatus: 'Auto-Renew Active' | 'Expiring Soon - Action Required' | 'Manual Renewal Required' | 'Not Monitored';
-  sslStatus?: string;
-  dnsStatus?: string;
-  dnssecStatus?: string;
-  autoRenew: boolean | null;
-  nameservers: string[];
+  renewalStatus?: 'Auto-Renew Active' | 'Expiring Soon - Action Required' | 'Manual Renewal Required' | 'Not Monitored';
 }
 
 export interface SupportMessage {
