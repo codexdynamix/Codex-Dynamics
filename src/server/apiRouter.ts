@@ -1831,11 +1831,71 @@ apiRouter.post('/admin/accounting/:clientId', async (req: Request, res: Response
     const subtotal = Math.round(lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) * 100) / 100;
     const tax = Math.round(subtotal * taxRate) / 100;
     const total = Math.round((subtotal + tax) * 100) / 100;
-    const status = String(req.body?.status || 'Pending');
-    if (!['Pending', 'Draft'].includes(status)) return res.status(422).json({ ok: false, error: 'Invoice status must be Pending or Draft.' });
+    const paymentId = String(req.body?.paymentId || '').trim();
+    const requestedStatus = String(req.body?.status || 'Pending');
+    let linkedPayment: any = null;
+    let paymentDate = '';
+    if (paymentId) {
+      linkedPayment = await getMongoCollection('payments').findOne({
+        $and: [
+          { id: paymentId },
+          { $or: [{ clientId }, { client_id: clientId }] },
+        ],
+      });
+      if (!linkedPayment) return res.status(404).json({ ok: false, error: 'The selected payment was not found for this client.' });
+      const currentInvoiceId = String(linkedPayment.invoiceId || linkedPayment.invoice_id || '').trim();
+      if (currentInvoiceId) {
+        const existingInvoice = await getMongoCollection('invoices').findOne({ id: currentInvoiceId, clientId });
+        if (existingInvoice && String(existingInvoice.linkedPaymentId || existingInvoice.linked_payment_id || '') === paymentId) {
+          return res.json({ ok: true, invoice: existingInvoice, existing: true });
+        }
+        return res.status(409).json({ ok: false, error: 'This payment is already linked to an invoice.' });
+      }
+      const existingInvoice = await getMongoCollection('invoices').findOne({
+        $and: [
+          { linkedPaymentId: paymentId },
+          { $or: [{ clientId }, { client_id: clientId }] },
+        ],
+      });
+      if (existingInvoice) {
+        const linkResult = await getMongoCollection('payments').updateOne(
+          { id: paymentId, $or: [{ clientId }, { client_id: clientId }] },
+          { $set: {
+            invoiceId: existingInvoice.id,
+            invoice_id: existingInvoice.id,
+            invoiceNumber: existingInvoice.invoice_number || existingInvoice.invoiceNumber || '',
+            invoice_number: existingInvoice.invoice_number || existingInvoice.invoiceNumber || '',
+            updated_at: now,
+          } },
+        );
+        if (linkResult.matchedCount === 0) return res.status(409).json({ ok: false, error: 'The existing invoice could not be linked to this payment.' });
+        return res.json({ ok: true, invoice: existingInvoice, existing: true });
+      }
+      const paymentStatus = String(linkedPayment.status || '').toLowerCase();
+      const paymentAmount = Math.round(Number(linkedPayment.amount) * 100) / 100;
+      const paymentCurrency = String(linkedPayment.currency || 'USD').toUpperCase();
+      paymentDate = String(linkedPayment.payment_date || linkedPayment.paymentDate || '');
+      if (!['completed', 'received', 'paid'].includes(paymentStatus)) {
+        return res.status(422).json({ ok: false, error: 'Only a completed payment can be applied to a paid invoice.' });
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) return res.status(422).json({ ok: false, error: 'The selected payment has no valid payment date.' });
+      if (paymentCurrency !== currency) return res.status(422).json({ ok: false, error: 'Invoice currency must match the selected payment.' });
+      if (!Number.isFinite(paymentAmount) || Math.abs(paymentAmount - total) > 0.001) {
+        return res.status(422).json({ ok: false, error: 'Invoice total must exactly match the selected payment amount.' });
+      }
+      if (!['Pending', 'Draft', 'Paid'].includes(requestedStatus)) {
+        return res.status(422).json({ ok: false, error: 'Invoice status must be Pending, Draft, or Paid.' });
+      }
+    } else if (!['Pending', 'Draft'].includes(requestedStatus)) {
+      return res.status(422).json({ ok: false, error: 'A paid invoice must be linked to an existing completed payment.' });
+    }
+    const status = paymentId ? 'Paid' : requestedStatus;
     const invoiceNumber = `CDX-${new Date().getFullYear()}-${randomInt(100000, 1000000)}`;
+    const invoiceId = randomUUID();
+    const amountPaid = paymentId ? total : 0;
+    const balanceDue = paymentId ? 0 : total;
     const invoice = {
-      id: randomUUID(),
+      id: invoiceId,
       clientId,
       client_id: clientId,
       clientName: String(client.name || client.company || ''),
@@ -1855,16 +1915,47 @@ apiRouter.post('/admin/accounting/:clientId', async (req: Request, res: Response
       tax,
       total,
       amount: total,
-      amountPaid: 0,
-      amount_paid: 0,
-      balanceDue: total,
-      balance_due: total,
+      amountPaid,
+      amount_paid: amountPaid,
+      balanceDue,
+      balance_due: balanceDue,
       status,
+      ...(paymentId ? {
+        linkedPaymentId: paymentId,
+        linked_payment_id: paymentId,
+        paidDate: paymentDate,
+        paid_date: paymentDate,
+      } : {}),
       created_at: now,
       updated_at: now,
       created_by: staff.id,
     };
     await getMongoCollection('invoices').insertOne(invoice);
+    if (paymentId) {
+      const linkResult = await getMongoCollection('payments').updateOne(
+        {
+          $and: [
+            { id: paymentId },
+            { $or: [{ clientId }, { client_id: clientId }] },
+            { $or: [{ invoiceId: { $exists: false } }, { invoiceId: null }, { invoiceId: '' }] },
+            { $or: [{ invoice_id: { $exists: false } }, { invoice_id: null }, { invoice_id: '' }] },
+          ],
+        },
+        { $set: {
+          invoiceId,
+          invoice_id: invoiceId,
+          invoiceNumber,
+          invoice_number: invoiceNumber,
+          updated_at: now,
+        } },
+      );
+      if (linkResult.matchedCount === 0) {
+        const currentPayment = await getMongoCollection('payments').findOne({ id: paymentId, clientId });
+        if (String(currentPayment?.invoiceId || currentPayment?.invoice_id || '') !== invoiceId) {
+          return res.status(409).json({ ok: false, error: 'The invoice was created, but the existing payment could not be linked. Retry to finish linking it.' });
+        }
+      }
+    }
     return res.status(201).json({ ok: true, invoice });
   }
 
@@ -3679,7 +3770,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
   if (String(req.query.client_id || '') !== clientId) {
     return res.status(403).json({ ok: false, error: 'You do not have permission to load this client data.' });
   }
-  const [client, projects, tickets, notifs, msgs, access, storedHosting, storedDomains, storedPayments] = await Promise.all([
+  const [client, projects, tickets, notifs, msgs, access, storedHosting, storedDomains, storedPayments, storedInvoices] = await Promise.all([
     Promise.resolve(portalClient),
     clientId ? getMongoCollection('client_projects').find({
       $and: [
@@ -3700,6 +3791,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     getMongoCollection('client_hosting').find({ $or: [{ clientId }, { client_id: clientId }] }, { sort: { created_at: -1 } }),
     getMongoCollection('client_domains').find({ $or: [{ clientId }, { client_id: clientId }] }, { sort: { created_at: -1 } }),
     getMongoCollection('payments').find({ $or: [{ clientId }, { client_id: clientId }] }, { sort: { payment_date: -1 } }),
+    getMongoCollection('invoices').find({ $or: [{ clientId }, { client_id: clientId }] }, { sort: { issue_date: -1 } }),
   ]);
   const publicWebsiteUrl = String(access?.publicWebsiteUrl || '');
   const websiteDomain = (() => {
@@ -3739,15 +3831,14 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     status: String(record.status || 'Active'),
     renewalDate: String(record.renewal_date || record.renewalDate || ''),
   }));
+  const portalInvoices = storedInvoices.filter((invoice) => !['draft', 'cancelled'].includes(String(invoice.status || '').toLowerCase()));
 
   res.json({
     ok: true,
     client,
     websites: website ? [website] : [],
     projects,
-    invoices: [
-      { id: 'inv_101', clientId, number: 'CDX-2026-042', amount: 4800, status: 'Paid', date: '2026-10-01' },
-    ],
+    invoices: portalInvoices,
     payments: storedPayments,
     hosting,
     domains,

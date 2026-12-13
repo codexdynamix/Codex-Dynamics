@@ -2521,6 +2521,8 @@ if (str_starts_with($path, '/portal/data')) {
     $storedHosting = MongoService::getCollection('client_hosting', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['created_at' => -1]);
     $storedDomains = MongoService::getCollection('client_domains', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['created_at' => -1]);
     $storedPayments = MongoService::getCollection('payments', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['payment_date' => -1]);
+    $storedInvoices = MongoService::getCollection('invoices', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['issue_date' => -1]);
+    $portalInvoices = array_values(array_filter($storedInvoices, static fn(array $invoice): bool => !in_array(strtolower((string)($invoice['status'] ?? '')), ['draft', 'cancelled'], true)));
     $domain = '';
     $website = null;
     if ($publicWebsiteUrl !== '') {
@@ -2569,7 +2571,7 @@ if (str_starts_with($path, '/portal/data')) {
         'client' => $client,
         'websites' => $website === null ? [] : [$website],
         'projects' => $projects,
-        'invoices' => [],
+        'invoices' => $portalInvoices,
         'payments' => $storedPayments,
         'hosting' => $hosting,
         'domains' => $domains,
@@ -2885,11 +2887,66 @@ if (preg_match('#^/admin/accounting/([^/]+)$#', $path, $accountingMatch)) {
         $subtotal = round(array_reduce($lineItems, static fn(float $sum, array $item): float => $sum + $item['quantity'] * $item['unitPrice'], 0.0), 2);
         $tax = round($subtotal * $taxRate / 100, 2);
         $total = round($subtotal + $tax, 2);
-        $status = trim((string)($body['status'] ?? 'Pending'));
-        if (!in_array($status, ['Pending', 'Draft'], true)) jsonOut(['ok' => false, 'error' => 'Invoice status must be Pending or Draft.'], 422);
+        $paymentId = trim((string)($body['paymentId'] ?? ''));
+        $requestedStatus = trim((string)($body['status'] ?? 'Pending'));
+        $linkedPayment = null;
+        if ($paymentId !== '') {
+            $linkedPayment = MongoService::findOne('payments', [
+                'id' => $paymentId,
+                '$or' => [['clientId' => $clientId], ['client_id' => $clientId]],
+            ]);
+            if ($linkedPayment === null) jsonOut(['ok' => false, 'error' => 'The selected payment was not found for this client.'], 404);
+            $currentInvoiceId = trim((string)($linkedPayment['invoiceId'] ?? $linkedPayment['invoice_id'] ?? ''));
+            if ($currentInvoiceId !== '') {
+                $existingInvoice = MongoService::findOne('invoices', ['id' => $currentInvoiceId, 'clientId' => $clientId]);
+                if ($existingInvoice !== null && (string)($existingInvoice['linkedPaymentId'] ?? $existingInvoice['linked_payment_id'] ?? '') === $paymentId) {
+                    jsonOut(['ok' => true, 'invoice' => $existingInvoice, 'existing' => true]);
+                }
+                jsonOut(['ok' => false, 'error' => 'This payment is already linked to an invoice.'], 409);
+            }
+            $existingInvoice = MongoService::findOne('invoices', [
+                'linkedPaymentId' => $paymentId,
+                '$or' => [['clientId' => $clientId], ['client_id' => $clientId]],
+            ]);
+            if ($existingInvoice !== null) {
+                $linked = MongoService::updateOne('payments', [
+                    'id' => $paymentId,
+                    '$or' => [['clientId' => $clientId], ['client_id' => $clientId]],
+                ], [
+                    'invoiceId' => (string)($existingInvoice['id'] ?? ''),
+                    'invoice_id' => (string)($existingInvoice['id'] ?? ''),
+                    'invoiceNumber' => (string)($existingInvoice['invoice_number'] ?? $existingInvoice['invoiceNumber'] ?? ''),
+                    'invoice_number' => (string)($existingInvoice['invoice_number'] ?? $existingInvoice['invoiceNumber'] ?? ''),
+                    'updated_at' => $now,
+                ]);
+                if ($linked === 0) jsonOut(['ok' => false, 'error' => 'The existing invoice could not be linked to this payment.'], 409);
+                jsonOut(['ok' => true, 'invoice' => $existingInvoice, 'existing' => true]);
+            }
+            $paymentStatus = strtolower((string)($linkedPayment['status'] ?? ''));
+            $paymentAmount = round((float)($linkedPayment['amount'] ?? 0), 2);
+            $paymentCurrency = strtoupper((string)($linkedPayment['currency'] ?? 'USD'));
+            $paymentDate = (string)($linkedPayment['payment_date'] ?? $linkedPayment['paymentDate'] ?? '');
+            if (!in_array($paymentStatus, ['completed', 'received', 'paid'], true)) {
+                jsonOut(['ok' => false, 'error' => 'Only a completed payment can be applied to a paid invoice.'], 422);
+            }
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $paymentDate)) jsonOut(['ok' => false, 'error' => 'The selected payment has no valid payment date.'], 422);
+            if ($paymentCurrency !== $currency) jsonOut(['ok' => false, 'error' => 'Invoice currency must match the selected payment.'], 422);
+            if (!is_finite($paymentAmount) || abs($paymentAmount - $total) > 0.001) {
+                jsonOut(['ok' => false, 'error' => 'Invoice total must exactly match the selected payment amount.'], 422);
+            }
+            if (!in_array($requestedStatus, ['Pending', 'Draft', 'Paid'], true)) {
+                jsonOut(['ok' => false, 'error' => 'Invoice status must be Pending, Draft, or Paid.'], 422);
+            }
+        } elseif (!in_array($requestedStatus, ['Pending', 'Draft'], true)) {
+            jsonOut(['ok' => false, 'error' => 'A paid invoice must be linked to an existing completed payment.'], 422);
+        }
+        $status = $paymentId !== '' ? 'Paid' : $requestedStatus;
+        $invoiceId = 'inv_' . bin2hex(random_bytes(12));
+        $amountPaid = $paymentId !== '' ? $total : 0;
+        $balanceDue = $paymentId !== '' ? 0 : $total;
         $invoiceNumber = 'CDX-' . date('Y') . '-' . random_int(100000, 999999);
-        $invoice = MongoService::insert('invoices', [
-            'id' => 'inv_' . bin2hex(random_bytes(12)),
+        $invoiceData = [
+            'id' => $invoiceId,
             'clientId' => $clientId,
             'client_id' => $clientId,
             'clientName' => (string)($client['name'] ?? $client['company'] ?? ''),
@@ -2909,15 +2966,47 @@ if (preg_match('#^/admin/accounting/([^/]+)$#', $path, $accountingMatch)) {
             'tax' => $tax,
             'total' => $total,
             'amount' => $total,
-            'amountPaid' => 0,
-            'amount_paid' => 0,
-            'balanceDue' => $total,
-            'balance_due' => $total,
+            'amountPaid' => $amountPaid,
+            'amount_paid' => $amountPaid,
+            'balanceDue' => $balanceDue,
+            'balance_due' => $balanceDue,
             'status' => $status,
             'created_at' => $now,
             'updated_at' => $now,
             'created_by' => $staffId,
-        ]);
+        ];
+        if ($paymentId !== '') {
+            $invoiceData['linkedPaymentId'] = $paymentId;
+            $invoiceData['linked_payment_id'] = $paymentId;
+            $invoiceData['paidDate'] = $paymentDate;
+            $invoiceData['paid_date'] = $paymentDate;
+        }
+        $invoice = MongoService::insert('invoices', $invoiceData);
+        if ($paymentId !== '') {
+            $linked = MongoService::updateOneWithOperators('payments', [
+                '$and' => [
+                    ['id' => $paymentId],
+                    ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]],
+                    ['$or' => [['invoiceId' => ['$exists' => false]], ['invoiceId' => null], ['invoiceId' => '']]],
+                    ['$or' => [['invoice_id' => ['$exists' => false]], ['invoice_id' => null], ['invoice_id' => '']]],
+                ],
+            ], ['$set' => [
+                'invoiceId' => $invoiceId,
+                'invoice_id' => $invoiceId,
+                'invoiceNumber' => $invoiceNumber,
+                'invoice_number' => $invoiceNumber,
+                'updated_at' => $now,
+            ]]);
+            if ($linked === 0) {
+                $currentPayment = MongoService::findOne('payments', [
+                    'id' => $paymentId,
+                    '$or' => [['clientId' => $clientId], ['client_id' => $clientId]],
+                ]);
+                if ((string)($currentPayment['invoiceId'] ?? $currentPayment['invoice_id'] ?? '') !== $invoiceId) {
+                    jsonOut(['ok' => false, 'error' => 'The invoice was created, but the existing payment could not be linked. Retry to finish linking it.'], 409);
+                }
+            }
+        }
         jsonOut(['ok' => true, 'invoice' => $invoice], 201);
     }
 

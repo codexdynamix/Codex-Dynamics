@@ -34,7 +34,7 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
       paidAt?: string;
       items?: { description: string; amount: number }[];
     };
-    const lineItems = Array.isArray(legacy.lineItems)
+    const rawLineItems = Array.isArray(legacy.lineItems)
       ? legacy.lineItems
       : (Array.isArray(legacy.items) ? legacy.items : []).map((item, index) => ({
         id: `${invoice.id}-item-${index}`,
@@ -43,6 +43,17 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
         unitPrice: item.amount,
         total: item.amount,
       }));
+    const lineItems = rawLineItems.map((item, index) => {
+      const quantity = Number(item.quantity || 1);
+      const unitPrice = Number(item.unitPrice ?? (item as typeof item & { unit_price?: number }).unit_price ?? 0);
+      return {
+        ...item,
+        id: item.id || `${invoice.id}-item-${index}`,
+        quantity,
+        unitPrice,
+        total: item.total == null ? quantity * unitPrice : Number(item.total),
+      };
+    });
     const total = Number.isFinite(Number(invoice.total)) ? Number(invoice.total) : Number(legacy.amount) || 0;
     const amountPaid = Number.isFinite(Number(invoice.amountPaid))
       ? Number(invoice.amountPaid)
@@ -69,6 +80,9 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
   const payments = portalDb.getPayments(client.id).filter(
     (payment) => String(payment.status || '').toLowerCase() !== 'voided',
   );
+  const selectedReceiptInvoice = selectedReceipt
+    ? invoices.find((invoice) => invoice.id === selectedReceipt.invoiceId)
+    : undefined;
 
   const paymentCurrency = (payment: ClientPayment) =>
     invoices.find((invoice) => invoice.id === payment.invoiceId)?.currency || payment.currency || 'USD';
@@ -562,22 +576,35 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
                   </div>
                   <div>
                     <dt className="text-[10px] uppercase tracking-wider text-[#707988]">Applied to</dt>
-                    <dd className="mt-1 font-medium">{selectedReceipt.invoiceId || 'Unallocated'}</dd>
+                    <dd className="mt-1 font-medium">{selectedReceiptInvoice?.invoiceNumber || selectedReceipt.invoiceId || 'Unallocated'}</dd>
                   </div>
                 </dl>
 
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-[#E1E5EB] bg-[#F5F7FA] text-[10px] uppercase tracking-wider text-[#707988]">
-                      <th className="px-3 py-3 font-semibold">Description</th>
+                      <th className="px-3 py-3 font-semibold">Item</th>
+                      <th className="px-3 py-3 font-semibold">Details</th>
                       <th className="px-3 py-3 text-right font-semibold">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr className="border-b border-[#E1E5EB]">
-                      <td className="break-words px-3 py-4">{selectedReceipt.description || 'Payment received'}</td>
-                      <td className="whitespace-nowrap px-3 py-4 text-right font-mono">{formatMoney(selectedReceipt.amount, paymentCurrency(selectedReceipt))}</td>
-                    </tr>
+                    {selectedReceiptInvoice?.lineItems.length
+                      ? selectedReceiptInvoice.lineItems.map((item, index) => {
+                        const service = (item as typeof item & { service?: string }).service;
+                        const amount = Number(item.total ?? Number(item.quantity || 1) * Number(item.unitPrice || 0));
+                        return (
+                          <tr key={item.id || `${selectedReceiptInvoice.id}-receipt-item-${index}`} className="border-b border-[#E1E5EB]">
+                            <td className="px-3 py-4 font-medium">{service || 'Service'}</td>
+                            <td className="break-words px-3 py-4">{item.description || 'Payment received'}</td>
+                            <td className="whitespace-nowrap px-3 py-4 text-right font-mono">{formatMoney(amount, paymentCurrency(selectedReceipt))}</td>
+                          </tr>
+                        );
+                      })
+                      : <tr className="border-b border-[#E1E5EB]">
+                        <td colSpan={2} className="break-words px-3 py-4">{selectedReceipt.description || 'Payment received'}</td>
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-mono">{formatMoney(selectedReceipt.amount, paymentCurrency(selectedReceipt))}</td>
+                      </tr>}
                   </tbody>
                   <tfoot>
                     <tr>

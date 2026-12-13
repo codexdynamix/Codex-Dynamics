@@ -128,6 +128,7 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
   const [issueDate, setIssueDate] = useState(today());
   const [dueDate, setDueDate] = useState(dateInput(null, new Date(Date.now() + 14 * 86400000).toISOString()));
   const [invoiceStatus, setInvoiceStatus] = useState('Pending');
+  const [invoicePaymentId, setInvoicePaymentId] = useState('');
   const [payment, setPayment] = useState({ invoiceId: '', paymentDate: today(), amount: '', paymentMethod: 'Bank transfer', transactionReference: '', description: '' });
   const [serviceForm, setServiceForm] = useState(newRecurringService);
   const [editingServiceId, setEditingServiceId] = useState('');
@@ -198,17 +199,34 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
 
   const createInvoice = async (event) => {
     event.preventDefault();
+    const linkedPayment = records.payments.find((row) => row.id === invoicePaymentId);
+    if (invoicePaymentId && (!linkedPayment
+      || Math.abs(Number(linkedPayment.amount) - invoiceEstimate.total) > 0.001
+      || String(linkedPayment.currency || 'USD').toUpperCase() !== currency)) {
+      setError('The invoice total and currency must match the selected completed payment.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      const result = await saveClientAccountingRecord(clientId, { type: 'invoice', currency, issueDate, dueDate, taxRate, status: invoiceStatus, lineItems: items });
+      const result = await saveClientAccountingRecord(clientId, {
+        type: 'invoice',
+        currency,
+        issueDate,
+        dueDate,
+        taxRate,
+        status: invoicePaymentId ? 'Paid' : invoiceStatus,
+        paymentId: invoicePaymentId || undefined,
+        lineItems: items,
+      });
       setActiveDocument({ kind: 'invoice', document: normalizeInvoice(result.invoice), invoice: normalizeInvoice(result.invoice) });
       setItems([newLine()]);
       setTaxRate(0);
+      setInvoicePaymentId('');
       setMode('');
       await load();
       onSaved?.();
-      showNotification?.('Invoice created. Its balance is ready for payment tracking.');
+      showNotification?.(invoicePaymentId ? 'Paid invoice created and linked to the existing receipt.' : 'Invoice created. Its balance is ready for payment tracking.');
     } catch (reason) {
       setError(reason?.message || 'Could not create the invoice.');
     } finally {
@@ -236,6 +254,12 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
   };
 
   const selectedInvoice = records.invoices.find((invoice) => invoice.id === payment.invoiceId);
+  const selectedInvoicePayment = records.payments.find((row) => row.id === invoicePaymentId);
+  const canLinkInvoicePayment = !invoicePaymentId || Boolean(
+    selectedInvoicePayment
+      && Math.abs(Number(selectedInvoicePayment.amount) - invoiceEstimate.total) <= 0.001
+      && String(selectedInvoicePayment.currency || 'USD').toUpperCase() === currency,
+  );
   const startEditingService = (service) => {
     setEditingServiceId(service.id);
     setServiceForm({
@@ -555,13 +579,38 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
             <label className="crm-inline-bb812ffe30">Due date
               <input type="date" className="crm-themed-form-control crm-themed-form-control--accounting crm-themed-form-control--auto-width" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </label>
-            <label className="crm-inline-bb812ffe30">Status
-              <select className="crm-themed-form-control crm-themed-form-control--accounting crm-themed-form-control--auto-width" value={invoiceStatus} onChange={(e) => setInvoiceStatus(e.target.value)}><option value="Pending">Pending · visible in portal</option><option value="Draft">Keep as draft</option></select>
+            <label className="crm-inline-bb812ffe30">Existing payment
+              <select
+                className="crm-themed-form-control crm-themed-form-control--accounting crm-themed-form-control--auto-width"
+                value={invoicePaymentId}
+                onChange={(e) => {
+                  const paymentId = e.target.value;
+                  const existingPayment = records.payments.find((row) => row.id === paymentId);
+                  setInvoicePaymentId(paymentId);
+                  if (existingPayment) {
+                    setCurrency(existingPayment.currency || 'USD');
+                    const paidOn = dateInput(existingPayment.paymentDate, today());
+                    setIssueDate(paidOn);
+                    setDueDate(paidOn);
+                  }
+                }}
+              >
+                <option value="">None · invoice balance due</option>
+                {records.payments.filter((row) =>
+                  !row.invoiceId
+                  && ['completed', 'received', 'paid'].includes(String(row.status || '').toLowerCase())
+                ).map((row) => <option key={row.id} value={row.id}>{row.receiptNumber} · {money(row.amount, row.currency || 'USD')} · {row.paymentDate}</option>)}
+              </select>
             </label>
+            {invoicePaymentId
+              ? <span className="crm-inline-9c0b477b75">Status: Paid · this will link the existing receipt without recording another payment.</span>
+              : <label className="crm-inline-bb812ffe30">Status
+                <select className="crm-themed-form-control crm-themed-form-control--accounting crm-themed-form-control--auto-width" value={invoiceStatus} onChange={(e) => setInvoiceStatus(e.target.value)}><option value="Pending">Pending · visible in portal</option><option value="Draft">Keep as draft</option></select>
+              </label>}
             <strong className="crm-inline-538764830f">Total: {money(invoiceEstimate.total, currency)}</strong>
-            <button className="aw-button aw-button-primary" disabled={busy}>{busy ? 'Saving…' : 'Create invoice'}</button>
+            <button className="aw-button aw-button-primary" disabled={busy || !canLinkInvoicePayment}>{busy ? 'Saving…' : 'Create invoice'}</button>
           </div>
-          <p className="crm-inline-9c0b477b75">Pending invoices are visible in the client portal. Creating one does not send an email or charge the client.</p>
+          <p className="crm-inline-9c0b477b75">{invoicePaymentId ? 'A linked paid invoice is visible in the client portal; the existing payment and receipt are reused.' : 'Pending invoices are visible in the client portal. Creating one does not send an email or charge the client.'}</p>
         </form>
       )}
 
