@@ -67,7 +67,7 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
     const safeEmail = escapeHtml(clientEmail || '');
     const safeStatus = escapeHtml(document?.status || 'Issued');
     const serviceRows = isReceipt
-      ? `<tr><td>Payment${invoiceNumber ? ` applied to invoice ${escapeHtml(invoiceNumber)}` : ''}</td><td style="text-align:right">${safeAmount}</td></tr>`
+      ? `<tr><td>${escapeHtml(document?.description || `Payment${invoiceNumber ? ` applied to invoice ${invoiceNumber}` : ''}`)}</td><td style="text-align:right">${safeAmount}</td></tr>`
       : items.map((item) => {
         const description = escapeHtml(item.description || item.service || 'Professional services');
         const quantity = Number(item.quantity || 1);
@@ -87,7 +87,7 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
       `Status: ${document?.status || 'Issued'}`,
       '',
       ...(isReceipt
-        ? [`Payment${invoiceNumber ? ` applied to invoice ${invoiceNumber}` : ''}: ${formatMoney(amount, currency)}`, `Method: ${document?.payment_method || document?.paymentMethod || '—'}`, `Reference: ${document?.transaction_reference || document?.transactionReference || '—'}`]
+        ? [`${document?.description || `Payment${invoiceNumber ? ` applied to invoice ${invoiceNumber}` : ''}`}: ${formatMoney(amount, currency)}`, `Method: ${document?.payment_method || document?.paymentMethod || '—'}`, `Reference: ${document?.transaction_reference || document?.transactionReference || '—'}`]
         : [
           ...items.map((item) => `${item.description || item.service || 'Professional services'} · ${Number(item.quantity || 1)} × ${formatMoney(Number(item.unitPrice ?? item.unit_price ?? 0), currency)}`),
           `Subtotal: ${formatMoney(document?.subtotal, currency)}`,
@@ -138,7 +138,7 @@ export default function AccountingDocument({ kind, document, invoice, clientId, 
           <div className="aw-document-meta"><div><span>{isReceipt ? 'Receipt number' : 'Invoice number'}</span><strong>{reference}</strong></div><div><span>{isReceipt ? 'Payment date' : 'Issue date'}</span><strong>{issuedDate || '—'}</strong></div>{!isReceipt && <div><span>Due date</span><strong>{document.due_date || document.dueDate || '—'}</strong></div>}</div>
           <div className="aw-document-parties"><section><span>{isReceipt ? 'RECEIVED FROM' : 'BILL TO'}</span><strong>{clientName || 'Client'}</strong>{clientEmail && <small>{clientEmail}</small>}</section><section><span>ISSUED BY</span><strong>Codex Dynamics</strong><small>codexdynamics.com</small></section></div>
           <table className="aw-document-lines"><thead><tr><th>Description</th>{!isReceipt && <><th>Qty</th><th>Unit price</th></>}<th className="aw-align-right">Amount</th></tr></thead><tbody>
-            {isReceipt ? <tr><td colSpan="3">Payment received{invoiceNumber ? ` · Invoice ${invoiceNumber}` : ''}<small>{document.payment_method || document.paymentMethod || 'Payment'}{(document.transaction_reference || document.transactionReference) ? ` · Ref ${document.transaction_reference || document.transactionReference}` : ''}</small></td><td className="aw-align-right">{formatMoney(amount, currency)}</td></tr>
+            {isReceipt ? <tr><td colSpan="3">{document.description || `Payment received${invoiceNumber ? ` · Invoice ${invoiceNumber}` : ''}`}<small>{document.payment_method || document.paymentMethod || 'Payment'}{(document.transaction_reference || document.transactionReference) ? ` · Ref ${document.transaction_reference || document.transactionReference}` : ''}</small></td><td className="aw-align-right">{formatMoney(amount, currency)}</td></tr>
               : items.map((item, index) => {
                 const quantity = Number(item.quantity || 1);
                 const unitPrice = Number(item.unitPrice ?? item.unit_price ?? 0);

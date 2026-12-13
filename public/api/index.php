@@ -2520,6 +2520,7 @@ if (str_starts_with($path, '/portal/data')) {
     $publicWebsiteUrl = (string)($access['publicWebsiteUrl'] ?? '');
     $storedHosting = MongoService::getCollection('client_hosting', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['created_at' => -1]);
     $storedDomains = MongoService::getCollection('client_domains', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['created_at' => -1]);
+    $storedPayments = MongoService::getCollection('payments', ['$or' => [['clientId' => $clientId], ['client_id' => $clientId]]], 500, 0, ['payment_date' => -1]);
     $domain = '';
     $website = null;
     if ($publicWebsiteUrl !== '') {
@@ -2569,7 +2570,7 @@ if (str_starts_with($path, '/portal/data')) {
         'websites' => $website === null ? [] : [$website],
         'projects' => $projects,
         'invoices' => [],
-        'payments' => [],
+        'payments' => $storedPayments,
         'hosting' => $hosting,
         'domains' => $domains,
         'tickets' => MongoService::getCollection('client_support_tickets', ['clientId' => $clientId], 500, 0, ['created_at' => -1]),

@@ -484,7 +484,7 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
               </div>
               <div className="flex justify-between">
                 <span className="text-[#86868B]">Invoice Applied:</span>
-                <span className="font-mono font-semibold text-[#1D1D1F] dark:text-white">{selectedReceipt.invoiceId}</span>
+                <span className="font-mono font-semibold text-[#1D1D1F] dark:text-white">{selectedReceipt.invoiceId || 'Unallocated'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#86868B]">Payment Date:</span>
@@ -494,9 +494,15 @@ export function PortalBilling({ client, onNavigate }: PortalBillingProps) {
                 <span className="text-[#86868B]">Payment Method:</span>
                 <span className="text-[#1D1D1F] dark:text-white font-medium">{selectedReceipt.paymentMethod}</span>
               </div>
+              {selectedReceipt.description && (
+                <div className="space-y-1">
+                  <div className="text-[#86868B]">Payment Details:</div>
+                  <div className="break-words leading-relaxed text-[#1D1D1F] dark:text-white">{selectedReceipt.description}</div>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-[#86868B]">Transaction Ref:</span>
-                <span className="font-mono text-[11px] text-[#86868B]">{selectedReceipt.transactionReference}</span>
+                <span className="font-mono text-[11px] text-[#86868B]">{selectedReceipt.transactionReference || '—'}</span>
               </div>
               <div className="flex justify-between pt-2.5 border-t border-black/[0.06] dark:border-white/[0.08] text-sm font-semibold">
                 <span className="text-[#1D1D1F] dark:text-white">Amount Confirmed:</span>

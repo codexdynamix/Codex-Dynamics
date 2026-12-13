@@ -585,7 +585,10 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
             <input required type="date" className="crm-themed-form-control crm-themed-form-control--accounting" value={payment.paymentDate} onChange={(e) => setPayment({ ...payment, paymentDate: e.target.value })} />
           </label>
           <label className="crm-inline-309a4096b8">Method
-            <select className="crm-themed-form-control crm-themed-form-control--accounting" value={payment.paymentMethod} onChange={(e) => setPayment({ ...payment, paymentMethod: e.target.value })}>{['Bank transfer', 'Card', 'Cash', 'PayPal', 'Other'].map((name) => <option key={name}>{name}</option>)}</select>
+            <select className="crm-themed-form-control crm-themed-form-control--accounting" value={payment.paymentMethod} onChange={(e) => setPayment({ ...payment, paymentMethod: e.target.value })}>{['Bank transfer', 'Card', 'Cash', 'PayPal', 'Crypto (USDT)', 'Other'].map((name) => <option key={name}>{name}</option>)}</select>
+          </label>
+          <label className="crm-inline-309a4096b8">Description
+            <input maxLength={500} className="crm-themed-form-control crm-themed-form-control--accounting" value={payment.description} onChange={(e) => setPayment({ ...payment, description: e.target.value })} placeholder="What this payment covers" />
           </label>
           <label className="crm-inline-309a4096b8">Reference
             <input className="crm-themed-form-control crm-themed-form-control--accounting" value={payment.transactionReference} onChange={(e) => setPayment({ ...payment, transactionReference: e.target.value })} placeholder="Bank or transaction reference" />
