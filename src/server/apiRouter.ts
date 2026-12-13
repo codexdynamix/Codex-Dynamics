@@ -3594,8 +3594,18 @@ apiRouter.get('/portal/access', async (req: Request, res: Response) => {
   if (String(req.query.client_id || '') !== clientId) {
     return res.status(403).json({ ok: false, error: 'You do not have permission to load these access details.' });
   }
-  const record = await getMongoCollection('client_access').findOne({ clientId });
-  if (!record) return res.json({ ok: true, access: null });
+  const [record, assignments] = await Promise.all([
+    getMongoCollection('client_access').findOne({ clientId }),
+    getMongoCollection('client_mailboxes').find({ clientId }),
+  ]);
+  const mailboxes = assignments
+    .filter((assignment: any) => assignment.enabled !== false)
+    .map((assignment: any) => ({
+      emailAddress: String(assignment.emailAddress || assignment.email_address || '').trim(),
+      displayName: String(assignment.displayName || assignment.display_name || '').trim(),
+    }))
+    .filter((mailbox: any) => mailbox.emailAddress);
+  if (!record) return res.json({ ok: true, access: null, mailboxes });
   return res.json({
     ok: true,
     access: {
@@ -3606,6 +3616,7 @@ apiRouter.get('/portal/access', async (req: Request, res: Response) => {
       webmailUrl: String(record.webmailUrl || ''),
       emailPassword: decryptClientAccessSecret(record.emailPassword),
     },
+    mailboxes,
   });
 });
 
