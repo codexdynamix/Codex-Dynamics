@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, Archive, ArrowLeft, Ban, CheckCircle2, ChevronLeft, ChevronRight, Download, Eye, FileText, FolderInput,
-  Forward, HardDrive, Inbox, Layers, Mail, MailOpen, Menu, Paperclip, PenLine, RefreshCw, Reply, ReplyAll, RotateCcw,
+  Forward, HardDrive, Inbox, Mail, MailOpen, Menu, Paperclip, PenLine, RefreshCw, Reply, ReplyAll, RotateCcw,
   Search, Send, ShieldAlert, ShieldCheck, Star, Trash2, Users, X,
 } from 'lucide-react';
 import type { PortalClient } from '../../services/portalDatabase';
@@ -709,6 +709,7 @@ export function PortalMail({ client }: PortalMailProps) {
   const senderBlocked = Boolean(selectedSender && (blockedMap[selected?.mailboxId || ''] || []).some(b => b.address === selectedSender));
   const inboxUnread = (id: string) => findRole(folderMap[id] || [], 'inbox')?.unreadCount || 0;
   const totalUnread = mailboxes.reduce((sum, m) => sum + inboxUnread(m.providerMailboxId), 0);
+  const activeInboxUnread = view.kind === 'unified' ? totalUnread : inboxUnread(resourceId);
   const roleForRows = view.kind === 'folder' ? currentRole : view.kind === 'unified' ? 'inbox' : null;
   const viewTitle = view.kind === 'unified' ? 'All inboxes' : view.kind === 'starred' ? 'Starred' : view.kind === 'drafts' ? 'Drafts' : (currentRole ? { inbox: 'Inbox', sent: 'Sent', drafts: 'Webmail drafts', junk: 'Spam', trash: 'Trash', archive: 'Archive' }[currentRole] : folders.find(f => f.path === view.path)?.name || 'Messages');
   const rangeStart = total ? (page - 1) * PAGE_SIZE + 1 : 0;
@@ -762,21 +763,6 @@ export function PortalMail({ client }: PortalMailProps) {
       </button>
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-      {mailboxes.length > 0 && <div className="mb-3">
-        <div className={`px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[.12em] ${muted}`}>{mailboxes.length > 1 ? 'Accounts' : 'Account'}</div>
-        {mailboxes.length > 1 && <button type="button" data-testid="mail-all-inboxes" onClick={() => openView({ kind: 'unified' })} className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm ${view.kind === 'unified' ? 'bg-[#0071E3]/10 font-semibold text-[#0058B0] dark:text-[#64B5FF]' : `${strong} ${hoverRow}`}`}>
-          <Layers size={16} className="shrink-0" /><span className="flex-1 truncate">All inboxes</span>{totalUnread > 0 && <span className="text-xs font-semibold">{totalUnread}</span>}
-        </button>}
-        {mailboxes.map(m => {
-          const active = view.kind !== 'unified' && m.providerMailboxId === resourceId;
-          const unread = inboxUnread(m.providerMailboxId);
-          return <button key={m.id} type="button" data-testid={`mailbox-${m.providerMailboxId}`} onClick={() => switchMailbox(m.providerMailboxId)} title={m.emailAddress} className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left ${active ? 'bg-black/[0.05] dark:bg-white/[0.08]' : hoverRow}`}>
-            <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold uppercase ${active ? 'bg-[#0071E3] text-white' : 'bg-black/[0.06] text-[#424245] dark:bg-white/[0.1] dark:text-[#E5E5EA]'}`}>{(m.displayName || m.emailAddress).charAt(0)}</span>
-            <span className="min-w-0 flex-1"><span className={`block truncate text-[13px] font-medium ${strong}`}>{m.displayName || m.emailAddress}</span><span className={`block truncate text-[11px] ${muted}`}>{m.emailAddress}</span></span>
-            {unread > 0 && <span className="rounded-full bg-[#0071E3] px-1.5 py-0.5 text-[10px] font-semibold text-white">{unread}</span>}
-          </button>;
-        })}
-      </div>}
       <div className={`px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[.12em] ${muted}`}>{mailboxes.length > 1 && view.kind !== 'unified' ? `Folders · ${mailbox?.displayName || mailbox?.emailAddress || ''}` : 'Folders'}</div>
       {navItems.map(item => {
         const active = ready && view.kind !== 'unified' && isActive(item.view);
@@ -1036,18 +1022,21 @@ export function PortalMail({ client }: PortalMailProps) {
         <p className={`mt-0.5 text-sm ${muted}`}>{view.kind === 'unified' ? `All ${mailboxes.length} business inboxes` : mailbox ? `${mailbox.displayName && mailbox.displayName !== mailbox.emailAddress ? `${mailbox.displayName} · ` : ''}${mailbox.emailAddress}` : 'Your business mailboxes, powered by Hostinger'}</p>
       </div>
       <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
-        {mailboxes.length > 1 && <label className={`flex min-w-0 flex-1 items-center gap-2 sm:flex-none ${muted}`}>
-          <span className="shrink-0 text-xs font-medium">Inbox</span>
+        {mailboxes.length > 1 && <label className={`flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-[#0071E3]/20 bg-[#0071E3]/[0.05] px-3 py-2 dark:border-[#0A84FF]/25 dark:bg-[#0A84FF]/[0.1] sm:w-auto sm:min-w-[280px]`}>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#0071E3]/10 text-[#0071E3] dark:text-[#64B5FF]"><Mail size={15} /></span>
+          <span className={`min-w-0 flex-1 text-[10px] font-semibold uppercase tracking-[.12em] ${muted}`}>Switch inbox
           <select
             data-testid="mail-account-switcher"
             aria-label="Choose email inbox"
             value={view.kind === 'unified' ? '__all__' : resourceId}
             onChange={event => event.target.value === '__all__' ? openView({ kind: 'unified' }) : switchMailbox(event.target.value)}
-            className={`h-9 min-w-0 max-w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs dark:border-white/[0.12] dark:bg-[#2C2C2E] ${strong}`}
+            className={`block w-full min-w-0 truncate bg-transparent py-0.5 text-sm font-semibold outline-none ${strong}`}
           >
-            <option value="__all__">All inboxes · {mailboxes.length}</option>
-            {mailboxes.map(m => <option key={m.id} value={m.providerMailboxId}>{m.displayName && m.displayName !== m.emailAddress ? `${m.displayName} · ${m.emailAddress}` : m.emailAddress} · {inboxUnread(m.providerMailboxId)} unread</option>)}
+            <option value="__all__">All inboxes</option>
+            {mailboxes.map(m => <option key={m.id} value={m.providerMailboxId}>{m.displayName && m.displayName !== m.emailAddress ? `${m.displayName} · ${m.emailAddress}` : m.emailAddress}</option>)}
           </select>
+          </span>
+          {activeInboxUnread > 0 && <span className="shrink-0 rounded-full bg-[#0071E3]/10 px-2 py-1 text-[10px] font-semibold text-[#0058B0] dark:text-[#64B5FF]">{activeInboxUnread} new</span>}
         </label>}
         {ready && <div className={`flex items-center gap-1.5 text-xs ${muted}`}><ShieldCheck size={14} className="text-[#30A957]" /><span className="hidden sm:inline">Synced with Hostinger</span></div>}
       </div>
