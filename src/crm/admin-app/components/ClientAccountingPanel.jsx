@@ -349,7 +349,13 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
     setError('');
     try {
       const payload = assetType === 'hosting'
-        ? { ...trackedAssetForm, amount: trackedAssetForm.amount === '' ? 0 : Number(trackedAssetForm.amount) }
+        ? {
+          websiteName: trackedAssetForm.websiteName.trim(),
+          plan: trackedAssetForm.plan.trim(),
+          provider: trackedAssetForm.provider.trim(),
+          status: trackedAssetForm.status,
+          renewalDate: trackedAssetForm.renewalDate,
+        }
         : { domainName: trackedAssetForm.domainName.trim(), expirationDate: trackedAssetForm.expirationDate };
       if (editingTrackedAsset) {
         await updateClientAccountingAsset(clientId, assetType, editingTrackedAsset.id, payload);
@@ -709,38 +715,8 @@ export default function ClientAccountingPanel({ clientId, clientName = '', clien
                     {['Active', 'Maintenance', 'Suspended'].map((value) => <option key={value}>{value}</option>)}
                   </select>
                 </label>
-                <label className="crm-inline-309a4096b8">Start date
-                  <input type="date" className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.startDate} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, startDate: event.target.value })} />
-                </label>
                 <label className="crm-inline-309a4096b8">Renewal date
                   <input type="date" className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.renewalDate} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, renewalDate: event.target.value })} />
-                </label>
-                <label className="crm-inline-309a4096b8">Billing frequency
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.billingFrequency} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, billingFrequency: event.target.value })}>
-                    <option value="Monthly">Monthly</option><option value="Annual">Annual</option>
-                  </select>
-                </label>
-                <label className="crm-inline-309a4096b8">Renewal amount
-                  <input type="number" min="0" max="100000000" step="0.01" className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.amount} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, amount: event.target.value })} />
-                </label>
-                <label className="crm-inline-309a4096b8">Currency
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.currency} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, currency: event.target.value })}>
-                    {['USD', 'EUR', 'GBP', 'UAH', 'CAD', 'AUD', 'CHF', 'PLN'].map((value) => <option key={value}>{value}</option>)}
-                  </select>
-                </label>
-                <label className="crm-inline-309a4096b8">Server region
-                  <input maxLength={191} className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.serverRegion} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, serverRegion: event.target.value })} placeholder="e.g. London, UK" />
-                </label>
-                <label className="crm-inline-309a4096b8">IP address
-                  <input maxLength={191} className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.ipAddress} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, ipAddress: event.target.value })} placeholder="Optional" />
-                </label>
-                <label className="crm-inline-309a4096b8">Uptime guarantee
-                  <input maxLength={64} className="crm-themed-form-control crm-themed-form-control--accounting" value={trackedAssetForm.uptime} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, uptime: event.target.value })} />
-                </label>
-                <label className="crm-inline-309a4096b8">Auto-renewal
-                  <select className="crm-themed-form-control crm-themed-form-control--accounting" value={String(trackedAssetForm.autoRenew)} onChange={(event) => setTrackedAssetForm({ ...trackedAssetForm, autoRenew: event.target.value === 'true' })}>
-                    <option value="true">Enabled</option><option value="false">Manual renewal</option>
-                  </select>
                 </label>
               </> : <>
                 <label className="crm-inline-309a4096b8">Domain name
