@@ -79,7 +79,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
       <div className="min-w-0 flex-1">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">{label}</div>
         <div className="mt-1 break-all font-mono text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">
-          {value ? (visible[keyName] ? value : '••••••••••••') : 'Not provided'}
+          {value ? (keyName.toLowerCase().includes('password') && !visible[keyName] ? '••••••••••••' : value) : 'Not provided'}
         </div>
       </div>
       {value && keyName.toLowerCase().includes('password') && (
