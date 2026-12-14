@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, KeyRound, Mail, Copy, Check, Pencil, Save, X } from 'lucide-react';
+import { ExternalLink, KeyRound, Mail, Copy, Check, Save } from 'lucide-react';
 import { portalAuthHeaders, readPortalSession } from '../../services/portalAuth';
 import type { PortalClient } from '../../services/portalDatabase';
 
@@ -43,7 +43,6 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [websiteUsername, setWebsiteUsername] = useState('');
   const [websitePassword, setWebsitePassword] = useState('');
@@ -106,22 +105,12 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
       setEmailAddress(emailAddress.trim());
       setWebsitePassword('');
       setEmailPassword('');
-      setEditing(false);
       setNotice('Your saved login details have been updated.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save your login details.');
     } finally {
       setSaving(false);
     }
-  };
-
-  const cancelEditing = () => {
-    setWebsiteUsername(access?.websiteUsername || '');
-    setEmailAddress(access?.emailAddress || '');
-    setWebsitePassword('');
-    setEmailPassword('');
-    setEditing(false);
-    setError('');
   };
 
   const emailAccounts = mailboxes.filter((mailbox) => mailbox.emailAddress.trim());
@@ -165,30 +154,15 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#0071E3]">Your account access</div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">Website &amp; email access</h1>
         <p className="mt-1 text-sm text-[#86868B]">Secure sign-in details shared with {client.company}.</p>
-        <button
-          type="button"
-          onClick={() => {
-            if (editing) cancelEditing();
-            else {
-              setEditing(true);
-              setError('');
-              setNotice('');
-            }
-          }}
-          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.12] px-4 py-2.5 text-sm font-semibold text-[#0071E3] hover:bg-[#0071E3]/[0.06]"
-        >
-          <Pencil size={15} />
-          {editing ? 'Close editor' : 'Update saved logins'}
-        </button>
       </div>
       {loading && <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#1C1C1E] p-6 text-sm text-[#86868B]">Loading access details…</div>}
       {error && <div role="alert" className="rounded-2xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] p-4 text-sm text-[#C53030] dark:text-[#FF6961]">{error}</div>}
       {notice && <div role="status" className="rounded-2xl border border-[#30D158]/25 bg-[#30D158]/[0.08] p-4 text-sm text-[#248A3D] dark:text-[#32D74B]">{notice}</div>}
-      {editing && !loading && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
+      {!loading && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
         <div>
-          <h2 className="font-semibold">Update saved login details</h2>
+          <h2 className="font-semibold">Save your website &amp; email logins</h2>
           <p className="mt-1 text-xs leading-relaxed text-[#86868B]">
-            These changes update the credentials shown in your portal. Change passwords with your website or email provider first; this form does not change them there. Leave a password blank to keep the saved one.
+            Enter the login used for your website&apos;s admin page (not your Hostinger hPanel account). Change passwords with the website or email provider first; this form updates the details saved in your portal. Leave a password blank to keep the saved one.
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
@@ -245,10 +219,6 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
           <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
             <Save size={15} />
             {saving ? 'Saving…' : 'Save login details'}
-          </button>
-          <button type="button" onClick={cancelEditing} disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-black/[0.1] dark:border-white/[0.12] px-4 py-2.5 text-sm font-semibold">
-            <X size={15} />
-            Cancel
           </button>
         </div>
       </form>}
