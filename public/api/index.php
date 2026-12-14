@@ -2527,6 +2527,13 @@ if (str_starts_with($path, '/portal/data')) {
     $website = null;
     if ($publicWebsiteUrl !== '') {
         $domain = (string)(parse_url($publicWebsiteUrl, PHP_URL_HOST) ?? '');
+        $websiteName = trim((string)($client['company'] ?? ''));
+        if ($websiteName === '') {
+            $websiteName = trim((string)($client['name'] ?? ''));
+        }
+        if ($websiteName === '') {
+            $websiteName = 'Website';
+        }
         $normalizedWebsiteDomain = strtolower(preg_replace('/^www\./i', '', $domain) ?? $domain);
         $websiteHostingPlan = 'Not specified';
         foreach ($storedHosting as $hostingRecord) {
@@ -2545,7 +2552,7 @@ if (str_starts_with($path, '/portal/data')) {
         $website = [
             'id' => 'website_' . $clientId,
             'clientId' => $clientId,
-            'name' => (string)($client['company'] ?? $client['name'] ?? 'Website'),
+            'name' => $websiteName,
             'domain' => $domain,
             'websiteUrl' => $publicWebsiteUrl,
             'backOfficeUrl' => (string)($access['websiteUrl'] ?? ''),
