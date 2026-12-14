@@ -40,7 +40,7 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        {hasBackOfficeLinks && <div className="flex items-center gap-2.5">
           <button
             onClick={() => onNavigate('/portal/connector-demo')}
             className="px-4 py-2 rounded-2xl bg-black/[0.04] dark:bg-white/[0.08] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] text-[#0071E3] text-xs font-semibold border border-black/[0.04] dark:border-white/[0.06] transition-all flex items-center gap-1.5"
@@ -48,7 +48,7 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
             <Layers size={14} />
             <span>SSO Connector Protocol</span>
           </button>
-        </div>
+        </div>}
       </div>
 
       <div className="p-5 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-xs text-[#86868B] flex items-start gap-3.5 shadow-[0_1px_4px_rgba(0,0,0,0.02)]">
@@ -56,8 +56,10 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
           <ShieldCheck size={18} />
         </div>
         <div className="leading-relaxed">
-          <strong className="text-[#1D1D1F] dark:text-white font-medium">Your digital properties:</strong> Websites and back-office
-          links configured for your account appear here. Sign-in credentials are available on the Access &amp; Credentials page.
+          <strong className="text-[#1D1D1F] dark:text-white font-medium">Your digital properties:</strong>{' '}
+          {hasBackOfficeLinks
+            ? 'Websites and back-office links configured for your account appear here. Sign-in credentials are available on the Access & Credentials page.'
+            : 'Public websites configured for your account appear here.'}
         </div>
       </div>
 
