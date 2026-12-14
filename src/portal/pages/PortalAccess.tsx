@@ -112,6 +112,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
   if (access?.emailAddress?.trim() && !emailAccounts.some((mailbox) => mailbox.emailAddress.toLowerCase() === access.emailAddress.toLowerCase())) {
     emailAccounts.push({ emailAddress: access.emailAddress, displayName: access.emailAddress });
   }
+  const hasEmailAccess = emailAccounts.length > 0;
 
   const copy = async (label: string, value: string) => {
     if (!value) return;
@@ -147,17 +148,19 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
     <div className="space-y-6 font-sans">
       <div className="border-b border-black/[0.06] dark:border-white/[0.08] pb-5">
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#0071E3]">Your account access</div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">Website &amp; email access</h1>
-        <p className="mt-1 text-sm text-[#86868B]">Secure sign-in details shared with {client.company}.</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+          {access?.websiteUrl ? 'Website & email access' : hasEmailAccess ? 'Email access' : 'Account access'}
+        </h1>
+        <p className="mt-1 text-sm text-[#86868B]">Available sign-in details for {client.company} are shown here.</p>
       </div>
       {loading && <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#1C1C1E] p-6 text-sm text-[#86868B]">Loading access details…</div>}
       {error && <div role="alert" className="rounded-2xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] p-4 text-sm text-[#C53030] dark:text-[#FF6961]">{error}</div>}
       {notice && <div role="status" className="rounded-2xl border border-[#30D158]/25 bg-[#30D158]/[0.08] p-4 text-sm text-[#248A3D] dark:text-[#32D74B]">{notice}</div>}
-      {!loading && !error && !access && (
+      {!loading && !error && !access?.websiteUrl && !hasEmailAccess && (
         <div className="rounded-2xl border border-dashed border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] p-8 text-center">
           <KeyRound className="mx-auto mb-3 text-[#86868B]" size={28} />
-          <h2 className="font-semibold">No access details yet</h2>
-          <p className="mt-1 text-sm text-[#86868B]">Your project manager will add your website or email sign-in details here.</p>
+          <h2 className="font-semibold">No sign-in details configured</h2>
+          <p className="mt-1 text-sm text-[#86868B]">Available account access details will appear here.</p>
         </div>
       )}
       {(access?.websiteUrl || emailAccounts.length > 0 || access?.emailAddress?.trim()) && (
