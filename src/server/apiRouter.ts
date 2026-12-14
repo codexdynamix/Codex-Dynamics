@@ -3902,16 +3902,11 @@ apiRouter.put('/portal/access', async (req: Request, res: Response) => {
 
   const body = req.body || {};
   const websiteUsername = String(body.websiteUsername ?? '').trim();
-  const emailAddress = String(body.emailAddress ?? '').trim();
   const websitePassword = String(body.websitePassword ?? '');
-  const emailPassword = String(body.emailPassword ?? '');
-  if (websiteUsername.length > 500 || emailAddress.length > 500) {
-    return res.status(422).json({ ok: false, error: 'Login details cannot exceed 500 characters.' });
+  if (websiteUsername.length > 500) {
+    return res.status(422).json({ ok: false, error: 'Username cannot exceed 500 characters.' });
   }
-  if (emailAddress && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress)) {
-    return res.status(422).json({ ok: false, error: 'Email address is invalid.' });
-  }
-  if (websitePassword.length > 2048 || emailPassword.length > 2048) {
+  if (websitePassword.length > 2048) {
     return res.status(422).json({ ok: false, error: 'Passwords cannot exceed 2048 characters.' });
   }
 
@@ -3924,9 +3919,7 @@ apiRouter.put('/portal/access', async (req: Request, res: Response) => {
       $set: {
         clientId,
         websiteUsername,
-        emailAddress,
         websitePassword: websitePassword ? encryptClientAccessSecret(websitePassword) : existing?.websitePassword || null,
-        emailPassword: emailPassword ? encryptClientAccessSecret(emailPassword) : existing?.emailPassword || null,
         updatedAt,
       },
       $setOnInsert: { createdAt: updatedAt },

@@ -2473,16 +2473,11 @@ if ($path === '/portal/access' && in_array($method, ['GET', 'PUT'], true)) {
     $record = MongoService::findOne('client_access', ['clientId' => $clientId]);
     if ($method === 'PUT') {
         $websiteUsername = trim((string)($body['websiteUsername'] ?? ''));
-        $emailAddress = trim((string)($body['emailAddress'] ?? ''));
         $websitePassword = (string)($body['websitePassword'] ?? '');
-        $emailPassword = (string)($body['emailPassword'] ?? '');
-        if (strlen($websiteUsername) > 500 || strlen($emailAddress) > 500) {
-            jsonOut(['ok' => false, 'error' => 'Login details cannot exceed 500 characters.'], 422);
+        if (strlen($websiteUsername) > 500) {
+            jsonOut(['ok' => false, 'error' => 'Username cannot exceed 500 characters.'], 422);
         }
-        if ($emailAddress !== '' && !filter_var($emailAddress, FILTER_VALIDATE_EMAIL)) {
-            jsonOut(['ok' => false, 'error' => 'Email address is invalid.'], 422);
-        }
-        if (strlen($websitePassword) > 2048 || strlen($emailPassword) > 2048) {
+        if (strlen($websitePassword) > 2048) {
             jsonOut(['ok' => false, 'error' => 'Passwords cannot exceed 2048 characters.'], 422);
         }
         $updatedAt = date('c');
@@ -2492,13 +2487,9 @@ if ($path === '/portal/access' && in_array($method, ['GET', 'PUT'], true)) {
             [
                 'clientId' => $clientId,
                 'websiteUsername' => $websiteUsername,
-                'emailAddress' => $emailAddress,
                 'websitePassword' => $websitePassword !== ''
                     ? encryptClientAccessSecret($websitePassword)
                     : ($record['websitePassword'] ?? null),
-                'emailPassword' => $emailPassword !== ''
-                    ? encryptClientAccessSecret($emailPassword)
-                    : ($record['emailPassword'] ?? null),
                 'updatedAt' => $updatedAt,
                 'createdAt' => (string)($record['createdAt'] ?? $updatedAt),
             ],
