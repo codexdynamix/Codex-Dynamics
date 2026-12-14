@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, KeyRound, Mail, Copy, Check, Save } from 'lucide-react';
 import { portalAuthHeaders, readPortalSession } from '../../services/portalAuth';
-import type { PortalClient } from '../../services/portalDatabase';
+import { portalDb, type PortalClient } from '../../services/portalDatabase';
 
 interface PortalAccessProps {
   client: PortalClient;
@@ -113,6 +113,8 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
     emailAccounts.push({ emailAddress: access.emailAddress, displayName: access.emailAddress });
   }
   const hasEmailAccess = emailAccounts.length > 0;
+  const hasWebsite = portalDb.getWebsites(client.id).length > 0;
+  const showPlannedBackOffice = !loading && !error && hasWebsite && !access?.websiteUrl;
 
   const copy = async (label: string, value: string) => {
     if (!value) return;
@@ -149,9 +151,9 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
       <div className="border-b border-black/[0.06] dark:border-white/[0.08] pb-5">
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#0071E3]">Your account access</div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
-          {access?.websiteUrl ? 'Website & email access' : hasEmailAccess ? 'Email access' : 'Account access'}
+          {access?.websiteUrl || hasWebsite ? 'Website & email access' : hasEmailAccess ? 'Email access' : 'Account access'}
         </h1>
-        <p className="mt-1 text-sm text-[#86868B]">Available sign-in details for {client.company} are shown here.</p>
+        <p className="mt-1 text-sm text-[#86868B]">Sign-in details and setup status for {client.company} are shown here.</p>
       </div>
       {loading && <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#1C1C1E] p-6 text-sm text-[#86868B]">Loading access details…</div>}
       {error && <div role="alert" className="rounded-2xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] p-4 text-sm text-[#C53030] dark:text-[#FF6961]">{error}</div>}
@@ -163,7 +165,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
           <p className="mt-1 text-sm text-[#86868B]">Available account access details will appear here.</p>
         </div>
       )}
-      {(access?.websiteUrl || emailAccounts.length > 0 || access?.emailAddress?.trim()) && (
+      {(access?.websiteUrl || showPlannedBackOffice || emailAccounts.length > 0 || access?.emailAddress?.trim()) && (
         <div className="grid gap-5 lg:grid-cols-2">
           {access?.websiteUrl && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
             <div className="flex items-center gap-3">
@@ -175,6 +177,20 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
             {access.websiteUrl ? <a href={access.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0066CC]">
               Open website back office <ExternalLink size={15} />
             </a> : <p className="text-xs text-[#86868B]">The back-office link has not been added yet.</p>}
+          </section>}
+
+          {showPlannedBackOffice && <section data-testid="panel-backoffice-planned" className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]"><KeyRound size={19} /></div>
+                <div><h2 className="font-semibold">Website back office</h2><p className="text-xs text-[#86868B]">Planned for a later phase</p></div>
+              </div>
+              <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300">Planned</span>
+            </div>
+            <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-black/[0.02] dark:bg-white/[0.03] p-4">
+              <p className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">Not yet built or configured</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#86868B]">The back-office login link and credentials will appear here once the admin area is built and configured.</p>
+            </div>
           </section>}
 
           {(emailAccounts.length > 0 || access?.emailAddress?.trim()) && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
