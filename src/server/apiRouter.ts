@@ -3797,6 +3797,16 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
   const websiteDomain = (() => {
     try { return new URL(publicWebsiteUrl).hostname; } catch { return ''; }
   })();
+  const normalizedWebsiteDomain = websiteDomain.toLowerCase().replace(/^www\./, '');
+  const websiteHosting = storedHosting.find((record) => {
+    const hostingDomain = String(record.website_name || record.websiteName || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .split('/')[0]
+      .replace(/^www\./, '');
+    return normalizedWebsiteDomain !== '' && hostingDomain === normalizedWebsiteDomain;
+  });
   const website = publicWebsiteUrl ? {
     id: `website_${clientId}`,
     clientId,
@@ -3809,7 +3819,7 @@ apiRouter.get('/portal/data', async (req: Request, res: Response) => {
     connectorId: '',
     accessEnabled: Boolean(access?.websiteUrl),
     techStack: [],
-    hostingPlan: 'Not specified',
+    hostingPlan: String(websiteHosting?.plan || '').trim() || 'Not specified',
     sslStatus: publicWebsiteUrl.startsWith('https://') ? 'HTTPS' : 'Not configured',
     createdAt: String(access?.createdAt || ''),
     updatedAt: String(access?.updatedAt || ''),

@@ -2527,6 +2527,21 @@ if (str_starts_with($path, '/portal/data')) {
     $website = null;
     if ($publicWebsiteUrl !== '') {
         $domain = (string)(parse_url($publicWebsiteUrl, PHP_URL_HOST) ?? '');
+        $normalizedWebsiteDomain = strtolower(preg_replace('/^www\./i', '', $domain) ?? $domain);
+        $websiteHostingPlan = 'Not specified';
+        foreach ($storedHosting as $hostingRecord) {
+            $hostingDomain = trim((string)($hostingRecord['website_name'] ?? $hostingRecord['websiteName'] ?? ''));
+            $hostingDomain = preg_replace('/^https?:\/\//i', '', $hostingDomain) ?? $hostingDomain;
+            $hostingDomain = explode('/', $hostingDomain, 2)[0];
+            $hostingDomain = strtolower(preg_replace('/^www\./i', '', $hostingDomain) ?? $hostingDomain);
+            if ($normalizedWebsiteDomain !== '' && $hostingDomain === $normalizedWebsiteDomain) {
+                $candidatePlan = trim((string)($hostingRecord['plan'] ?? ''));
+                if ($candidatePlan !== '') {
+                    $websiteHostingPlan = $candidatePlan;
+                    break;
+                }
+            }
+        }
         $website = [
             'id' => 'website_' . $clientId,
             'clientId' => $clientId,
@@ -2539,7 +2554,7 @@ if (str_starts_with($path, '/portal/data')) {
             'connectorId' => '',
             'accessEnabled' => !empty($access['websiteUrl']),
             'techStack' => [],
-            'hostingPlan' => 'Not specified',
+            'hostingPlan' => $websiteHostingPlan,
             'sslStatus' => str_starts_with(strtolower($publicWebsiteUrl), 'https://') ? 'HTTPS' : 'Not configured',
             'createdAt' => (string)($access['createdAt'] ?? ''),
             'updatedAt' => (string)($access['updatedAt'] ?? ''),
