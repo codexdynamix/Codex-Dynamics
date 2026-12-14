@@ -114,7 +114,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
   }
   const hasEmailAccess = emailAccounts.length > 0;
   const hasWebsite = portalDb.getWebsites(client.id).length > 0;
-  const showPlannedBackOffice = !loading && !error && hasWebsite && !access?.websiteUrl;
+  const showWebsiteAccess = !loading && !error && (Boolean(access?.websiteUrl) || hasWebsite);
 
   const copy = async (label: string, value: string) => {
     if (!value) return;
@@ -153,44 +153,30 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
         <h1 className="text-2xl font-semibold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
           {access?.websiteUrl || hasWebsite ? 'Website & email access' : hasEmailAccess ? 'Email access' : 'Account access'}
         </h1>
-        <p className="mt-1 text-sm text-[#86868B]">Sign-in details and setup status for {client.company} are shown here.</p>
+        <p className="mt-1 text-sm text-[#86868B]">Secure sign-in details shared with {client.company}.</p>
       </div>
       {loading && <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#1C1C1E] p-6 text-sm text-[#86868B]">Loading access details…</div>}
       {error && <div role="alert" className="rounded-2xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] p-4 text-sm text-[#C53030] dark:text-[#FF6961]">{error}</div>}
       {notice && <div role="status" className="rounded-2xl border border-[#30D158]/25 bg-[#30D158]/[0.08] p-4 text-sm text-[#248A3D] dark:text-[#32D74B]">{notice}</div>}
-      {!loading && !error && !access?.websiteUrl && !hasEmailAccess && (
+      {!loading && !error && !hasWebsite && !access?.websiteUrl && !hasEmailAccess && (
         <div className="rounded-2xl border border-dashed border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] p-8 text-center">
           <KeyRound className="mx-auto mb-3 text-[#86868B]" size={28} />
           <h2 className="font-semibold">No sign-in details configured</h2>
           <p className="mt-1 text-sm text-[#86868B]">Available account access details will appear here.</p>
         </div>
       )}
-      {(access?.websiteUrl || showPlannedBackOffice || emailAccounts.length > 0 || access?.emailAddress?.trim()) && (
+      {(showWebsiteAccess || emailAccounts.length > 0 || access?.emailAddress?.trim()) && (
         <div className="grid gap-5 lg:grid-cols-2">
-          {access?.websiteUrl && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
+          {showWebsiteAccess && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
             <div className="flex items-center gap-3">
               <div className="flex size-10 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]"><KeyRound size={19} /></div>
               <div><h2 className="font-semibold">Website back office</h2><p className="text-xs text-[#86868B]">Sign in to your site administration.</p></div>
             </div>
-            <Credential label="Login email / username" value={access.websiteUsername} keyName="websiteUsername" />
-            <Credential label="Password" value={access.websitePassword} keyName="websitePassword" />
-            {access.websiteUrl ? <a href={access.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0066CC]">
+            <Credential label="Login email / username" value={access?.websiteUsername || ''} keyName="websiteUsername" />
+            <Credential label="Password" value={access?.websitePassword || ''} keyName="websitePassword" />
+            {access?.websiteUrl ? <a href={access.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0066CC]">
               Open website back office <ExternalLink size={15} />
             </a> : <p className="text-xs text-[#86868B]">The back-office link has not been added yet.</p>}
-          </section>}
-
-          {showPlannedBackOffice && <section data-testid="panel-backoffice-planned" className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]"><KeyRound size={19} /></div>
-                <div><h2 className="font-semibold">Website back office</h2><p className="text-xs text-[#86868B]">Planned for a later phase</p></div>
-              </div>
-              <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300">Planned</span>
-            </div>
-            <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-black/[0.02] dark:bg-white/[0.03] p-4">
-              <p className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">Not yet built or configured</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#86868B]">The back-office login link and credentials will appear here once the admin area is built and configured.</p>
-            </div>
           </section>}
 
           {(emailAccounts.length > 0 || access?.emailAddress?.trim()) && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
@@ -233,7 +219,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
           </section>}
         </div>
       )}
-      {!loading && access?.websiteUrl && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
+      {showWebsiteAccess && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
         <div>
           <h2 className="font-semibold">Save your website back-office login</h2>
           <p className="mt-1 text-xs leading-relaxed text-[#86868B]">
