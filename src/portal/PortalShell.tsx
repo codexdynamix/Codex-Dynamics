@@ -67,11 +67,9 @@ export function PortalShell({ currentPath, onNavigate, children }: PortalShellPr
     || client.company
     || 'Client'
   );
-  const hasBackOfficeLinks = portalDb.getWebsites(client.id).some((site) => Boolean(site.backOfficeUrl));
-
   const navItems = [
     { path: '/portal/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { path: '/portal/websites', label: hasBackOfficeLinks ? 'Websites & Back Offices' : 'Websites', icon: Globe },
+    { path: '/portal/websites', label: 'Websites & Back Offices', icon: Globe },
     { path: '/portal/access', label: 'Access & Credentials', icon: KeyRound },
     { path: '/portal/mail', label: 'Email Inbox', icon: Mail },
     { path: '/portal/projects', label: 'Projects & Milestones', icon: Briefcase },

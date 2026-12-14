@@ -7,6 +7,7 @@ import {
   Server,
   Compass,
   CheckCircle2,
+  AlertTriangle,
   Layers,
   ArrowRight,
   Info,
@@ -22,7 +23,6 @@ interface PortalWebsitesProps {
 
 export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
   const websites = portalDb.getWebsites(client.id);
-  const hasBackOfficeLinks = websites.some((site) => Boolean(site.backOfficeUrl));
 
   return (
     <div className="space-y-3 font-sans">
@@ -33,14 +33,14 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
             Digital Properties
           </div>
           <h1 className="text-2xl sm:text-3xl font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] tracking-tight">
-            {hasBackOfficeLinks ? 'My Websites & Back Offices' : 'My Websites'}
+            My Websites &amp; Back Offices
           </h1>
           <p className="text-sm text-[#86868B] mt-1">
             Websites and applications engineered and maintained for <strong className="text-[#1D1D1F] dark:text-white font-medium">{client.company}</strong> by Codex Dynamics.
           </p>
         </div>
 
-        {hasBackOfficeLinks && <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => onNavigate('/portal/connector-demo')}
             className="px-4 py-2 rounded-2xl bg-black/[0.04] dark:bg-white/[0.08] hover:bg-black/[0.07] dark:hover:bg-white/[0.12] text-[#0071E3] text-xs font-semibold border border-black/[0.04] dark:border-white/[0.06] transition-all flex items-center gap-1.5"
@@ -48,7 +48,7 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
             <Layers size={14} />
             <span>SSO Connector Protocol</span>
           </button>
-        </div>}
+        </div>
       </div>
 
       <div className="p-5 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] text-xs text-[#86868B] flex items-start gap-3.5 shadow-[0_1px_4px_rgba(0,0,0,0.02)]">
@@ -56,10 +56,7 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
           <ShieldCheck size={18} />
         </div>
         <div className="leading-relaxed">
-          <strong className="text-[#1D1D1F] dark:text-white font-medium">Your digital properties:</strong>{' '}
-          {hasBackOfficeLinks
-            ? 'Websites and back-office links configured for your account appear here. Sign-in credentials are available on the Access & Credentials page.'
-            : 'Public websites configured for your account appear here.'}
+          <strong className="text-[#1D1D1F] dark:text-white font-medium">Your digital properties:</strong> Websites and back-office links configured for your account appear here. Sign-in credentials are available on the Access & Credentials page.
         </div>
       </div>
 
@@ -137,24 +134,29 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
                     <span className={`font-semibold ${String(site.sslStatus).toLowerCase().includes('https') ? 'text-[#248A3D] dark:text-[#32D74B]' : 'text-[#86868B]'}`}>{site.sslStatus || 'Not specified'}</span>
                   </div>
 
-                  {site.backOfficeUrl && <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between">
                     <span className="text-[#86868B] flex items-center gap-1.5">
                       <Lock size={14} />
                       <span>Back-office link:</span>
                     </span>
-                    <span
-                      className={`font-semibold ${
-                        site.accessEnabled ? 'text-[#248A3D] dark:text-[#32D74B]' : 'text-[#FF3B30]'
-                      }`}
-                    >
-                      Available
+                    <span className={`font-semibold ${site.backOfficeUrl
+                      ? site.accessEnabled ? 'text-[#248A3D] dark:text-[#32D74B]' : 'text-[#FF3B30]'
+                      : 'text-[#FF3B30]'}`}>
+                      {site.backOfficeUrl ? 'Available' : 'Not configured'}
                     </span>
-                  </div>}
+                  </div>
                 </div>
+
+                {!site.backOfficeUrl && (
+                  <div className="mt-3 p-3 rounded-2xl bg-[#FF3B30]/10 border border-[#FF3B30]/20 text-xs text-[#FF3B30] flex items-center gap-2">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <span>A back-office link has not been added yet.</span>
+                  </div>
+                )}
               </div>
 
               {/* Action Buttons */}
-              <div className={`grid ${site.backOfficeUrl ? 'grid-cols-2' : 'grid-cols-1'} gap-3 mt-6 pt-4 border-t border-black/[0.05] dark:border-white/[0.06]`}>
+              <div className="grid grid-cols-2 gap-3 mt-6 pt-4 border-t border-black/[0.05] dark:border-white/[0.06]">
                 <a
                   href={site.websiteUrl}
                   target="_blank"
@@ -165,12 +167,14 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
                   <ExternalLink size={13} />
                 </a>
 
-                {site.backOfficeUrl && (
-                  <a href={site.backOfficeUrl} target="_blank" rel="noreferrer" className="py-2.5 px-4 rounded-2xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-xs font-semibold transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]">
+                {site.backOfficeUrl
+                  ? <a href={site.backOfficeUrl} target="_blank" rel="noreferrer" className="py-2.5 px-4 rounded-2xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-xs font-semibold transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]">
                     <Lock size={13} />
                     <span>Open Back Office</span>
                   </a>
-                )}
+                  : <button type="button" disabled className="py-2.5 px-4 rounded-2xl bg-black/[0.04] dark:bg-white/[0.04] text-[#86868B] cursor-not-allowed border border-black/[0.05] dark:border-white/[0.06] text-xs font-semibold">
+                    Back office not configured
+                  </button>}
               </div>
             </div>
           ))}
