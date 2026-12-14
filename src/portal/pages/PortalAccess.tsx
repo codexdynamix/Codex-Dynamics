@@ -191,14 +191,13 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
                 />
               ))
               : <Credential label="Email address" value="" keyName="emailAddress" />}
-            {access?.emailPassword
-              ? <Credential label={`Email password${access.emailAddress ? ` · ${access.emailAddress}` : ''}`} value={access.emailPassword} keyName="emailPassword" />
-              : mailboxes.length > 0
-                ? <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.09] bg-black/[0.02] dark:bg-white/[0.03] px-3 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">Mailbox password</div>
-                  <div className="mt-1 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">Managed through the secure Hostinger connection</div>
-                </div>
-                : <Credential label="Email password" value="" keyName="emailPassword" />}
+            {access?.emailPassword && (
+              <Credential
+                label={`Email password${access.emailAddress ? ` · ${access.emailAddress}` : ''}`}
+                value={access.emailPassword}
+                keyName="emailPassword"
+              />
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={emailAccounts.length === 0} onClick={() => onNavigate('/portal/mail')} className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
                 Open inbox <Mail size={15} />
