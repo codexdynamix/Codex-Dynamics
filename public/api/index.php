@@ -2472,6 +2472,9 @@ if ($path === '/portal/access' && in_array($method, ['GET', 'PUT'], true)) {
     }
     $record = MongoService::findOne('client_access', ['clientId' => $clientId]);
     if ($method === 'PUT') {
+        if (trim((string)($record['websiteUrl'] ?? '')) === '') {
+            jsonOut(['ok' => false, 'error' => 'Back-office access is not configured for this account.'], 409);
+        }
         $websiteUsername = trim((string)($body['websiteUsername'] ?? ''));
         $websitePassword = (string)($body['websitePassword'] ?? '');
         if (strlen($websiteUsername) > 500) {

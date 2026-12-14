@@ -160,9 +160,9 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
           <p className="mt-1 text-sm text-[#86868B]">Your project manager will add your website or email sign-in details here.</p>
         </div>
       )}
-      {(access || mailboxes.length > 0) && (
+      {(access?.websiteUrl || emailAccounts.length > 0 || access?.emailAddress?.trim()) && (
         <div className="grid gap-5 lg:grid-cols-2">
-          {access && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
+          {access?.websiteUrl && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
             <div className="flex items-center gap-3">
               <div className="flex size-10 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]"><KeyRound size={19} /></div>
               <div><h2 className="font-semibold">Website back office</h2><p className="text-xs text-[#86868B]">Sign in to your site administration.</p></div>
@@ -174,7 +174,7 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
             </a> : <p className="text-xs text-[#86868B]">The back-office link has not been added yet.</p>}
           </section>}
 
-          <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
+          {(emailAccounts.length > 0 || access?.emailAddress?.trim()) && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
             <div className="flex items-center gap-3">
               <div className="flex size-10 items-center justify-center rounded-xl bg-[#30D158]/10 text-[#248A3D] dark:text-[#32D74B]"><Mail size={19} /></div>
               <div><h2 className="font-semibold">Email inbox</h2><p className="text-xs text-[#86868B]">Read and reply without leaving your client portal.</p></div>
@@ -211,10 +211,10 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
                 ? 'Your mailboxes use a secure Hostinger connection. No mailbox password is stored or exposed in this portal.'
                 : 'Your mailbox password is encrypted in storage and sent only to your authenticated client session when this page is opened.'}
             </p>
-          </section>
+          </section>}
         </div>
       )}
-      {!loading && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
+      {!loading && access?.websiteUrl && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
         <div>
           <h2 className="font-semibold">Save your website back-office login</h2>
           <p className="mt-1 text-xs leading-relaxed text-[#86868B]">

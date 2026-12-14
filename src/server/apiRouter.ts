@@ -3912,6 +3912,9 @@ apiRouter.put('/portal/access', async (req: Request, res: Response) => {
 
   const accessCollection = getMongoCollection('client_access');
   const existing = await accessCollection.findOne({ clientId });
+  if (!String(existing?.websiteUrl || '').trim()) {
+    return res.status(409).json({ ok: false, error: 'Back-office access is not configured for this account.' });
+  }
   const updatedAt = new Date().toISOString();
   await accessCollection.updateOne(
     { clientId },

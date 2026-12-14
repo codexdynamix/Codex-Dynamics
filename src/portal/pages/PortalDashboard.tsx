@@ -37,6 +37,7 @@ export function PortalDashboard({ client, onNavigate }: PortalDashboardProps) {
 
   // Fetch client-isolated data
   const websites = portalDb.getWebsites(client.id);
+  const hasBackOfficeLinks = websites.some((site) => Boolean(site.backOfficeUrl));
   const projects = portalDb.getProjects(client.id);
   const invoices = portalDb.getInvoices(client.id);
   const hosting = portalDb.getHosting(client.id);
@@ -305,10 +306,12 @@ export function PortalDashboard({ client, onNavigate }: PortalDashboardProps) {
           <div>
             <h2 className="text-lg sm:text-xl font-semibold text-[#1D1D1F] dark:text-white tracking-tight flex items-center gap-2.5">
               <Globe size={20} className="text-[#0071E3]" />
-              <span>Assigned Websites &amp; Back Offices</span>
+              <span>{hasBackOfficeLinks ? 'Assigned Websites & Back Offices' : 'Assigned Websites'}</span>
             </h2>
             <p className="text-xs sm:text-sm text-[#86868B] mt-1">
-              Production web applications and administrative consoles engineered by Codex Dynamics.
+              {hasBackOfficeLinks
+                ? 'Production web applications and administrative consoles engineered by Codex Dynamics.'
+                : 'Production websites engineered by Codex Dynamics.'}
             </p>
           </div>
           <button
@@ -375,12 +378,12 @@ export function PortalDashboard({ client, onNavigate }: PortalDashboardProps) {
                       <span>SSL Security:</span>
                       <span className="text-[#248A3D] dark:text-[#32D74B] font-medium">{site.sslStatus}</span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    {site.backOfficeUrl && <div className="flex items-center justify-between">
                       <span>Single Sign-On Status:</span>
                       <span className={site.accessEnabled ? 'text-[#248A3D] dark:text-[#32D74B] font-semibold' : 'text-[#FF3B30] font-semibold'}>
                         {site.accessEnabled ? 'SSO Enabled' : 'Access Restricted'}
                       </span>
-                    </div>
+                    </div>}
                   </div>
                 </div>
 
@@ -396,7 +399,7 @@ export function PortalDashboard({ client, onNavigate }: PortalDashboardProps) {
                     <ExternalLink size={13} />
                   </a>
 
-                  <button
+                  {site.backOfficeUrl && <button
                     onClick={() => handleOpenBackOffice(site.id)}
                     disabled={!site.accessEnabled || ssoLoadingWebsiteId === site.id}
                     title={!site.accessEnabled ? 'Access disabled by administrator' : 'Launch secure Back Office'}
@@ -414,7 +417,7 @@ export function PortalDashboard({ client, onNavigate }: PortalDashboardProps) {
                         <span>Open Back Office</span>
                       </>
                     )}
-                  </button>
+                  </button>}
                 </div>
               </div>
             ))}
