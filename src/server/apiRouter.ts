@@ -3892,6 +3892,50 @@ apiRouter.get('/portal/access', async (req: Request, res: Response) => {
   });
 });
 
+apiRouter.put('/portal/access', async (req: Request, res: Response) => {
+  const client = await portalTicketClient(req, res);
+  if (!client) return;
+  const clientId = String(client.id);
+  if (String(req.query.client_id || '') !== clientId) {
+    return res.status(403).json({ ok: false, error: 'You do not have permission to update these access details.' });
+  }
+
+  const body = req.body || {};
+  const websiteUsername = String(body.websiteUsername ?? '').trim();
+  const emailAddress = String(body.emailAddress ?? '').trim();
+  const websitePassword = String(body.websitePassword ?? '');
+  const emailPassword = String(body.emailPassword ?? '');
+  if (websiteUsername.length > 500 || emailAddress.length > 500) {
+    return res.status(422).json({ ok: false, error: 'Login details cannot exceed 500 characters.' });
+  }
+  if (emailAddress && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress)) {
+    return res.status(422).json({ ok: false, error: 'Email address is invalid.' });
+  }
+  if (websitePassword.length > 2048 || emailPassword.length > 2048) {
+    return res.status(422).json({ ok: false, error: 'Passwords cannot exceed 2048 characters.' });
+  }
+
+  const accessCollection = getMongoCollection('client_access');
+  const existing = await accessCollection.findOne({ clientId });
+  const updatedAt = new Date().toISOString();
+  await accessCollection.updateOne(
+    { clientId },
+    {
+      $set: {
+        clientId,
+        websiteUsername,
+        emailAddress,
+        websitePassword: websitePassword ? encryptClientAccessSecret(websitePassword) : existing?.websitePassword || null,
+        emailPassword: emailPassword ? encryptClientAccessSecret(emailPassword) : existing?.emailPassword || null,
+        updatedAt,
+      },
+      $setOnInsert: { createdAt: updatedAt },
+    },
+    { upsert: true },
+  );
+  return res.json({ ok: true });
+});
+
 apiRouter.post('/portal/profile', async (req: Request, res: Response) => {
   const { id, updates } = req.body || {};
   if (id && updates) {

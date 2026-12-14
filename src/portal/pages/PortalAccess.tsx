@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, KeyRound, Mail, Copy, Check } from 'lucide-react';
+import { ExternalLink, KeyRound, Mail, Copy, Check, Pencil, Save, X } from 'lucide-react';
 import { portalAuthHeaders, readPortalSession } from '../../services/portalAuth';
 import type { PortalClient } from '../../services/portalDatabase';
 
@@ -42,6 +42,13 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
   const [mailboxes, setMailboxes] = useState<AssignedMailbox[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [websiteUsername, setWebsiteUsername] = useState('');
+  const [websitePassword, setWebsitePassword] = useState('');
+  const [emailAddress, setEmailAddress] = useState('');
+  const [emailPassword, setEmailPassword] = useState('');
   const [visible, setVisible] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState('');
 
@@ -52,11 +59,70 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
         if (!active) return;
         setAccess(value.access);
         setMailboxes(value.mailboxes);
+        setWebsiteUsername(value.access?.websiteUsername || '');
+        setEmailAddress(value.access?.emailAddress || '');
       })
       .catch((reason) => active && setError(reason?.message || 'Could not load your access details.'))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [client.id]);
+
+  const saveCredentials = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const session = readPortalSession();
+    if (!session?.token) {
+      setError('Your session has expired. Sign in again.');
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const query = new URLSearchParams({ client_id: client.id });
+      const response = await fetch(`/api/portal/access?${query}`, {
+        method: 'PUT',
+        headers: {
+          ...portalAuthHeaders(session.token),
+          'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ websiteUsername, websitePassword, emailAddress, emailPassword }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || 'Could not save your login details.');
+      }
+
+      setAccess((current) => ({
+        websiteUrl: current?.websiteUrl || '',
+        websiteUsername: websiteUsername.trim(),
+        websitePassword: websitePassword || current?.websitePassword || '',
+        emailAddress: emailAddress.trim(),
+        webmailUrl: current?.webmailUrl || '',
+        emailPassword: emailPassword || current?.emailPassword || '',
+      }));
+      setWebsiteUsername(websiteUsername.trim());
+      setEmailAddress(emailAddress.trim());
+      setWebsitePassword('');
+      setEmailPassword('');
+      setEditing(false);
+      setNotice('Your saved login details have been updated.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save your login details.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelEditing = () => {
+    setWebsiteUsername(access?.websiteUsername || '');
+    setEmailAddress(access?.emailAddress || '');
+    setWebsitePassword('');
+    setEmailPassword('');
+    setEditing(false);
+    setError('');
+  };
 
   const emailAccounts = mailboxes.filter((mailbox) => mailbox.emailAddress.trim());
   if (access?.emailAddress?.trim() && !emailAccounts.some((mailbox) => mailbox.emailAddress.toLowerCase() === access.emailAddress.toLowerCase())) {
@@ -99,9 +165,93 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#0071E3]">Your account access</div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">Website &amp; email access</h1>
         <p className="mt-1 text-sm text-[#86868B]">Secure sign-in details shared with {client.company}.</p>
+        <button
+          type="button"
+          onClick={() => {
+            if (editing) cancelEditing();
+            else {
+              setEditing(true);
+              setError('');
+              setNotice('');
+            }
+          }}
+          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.12] px-4 py-2.5 text-sm font-semibold text-[#0071E3] hover:bg-[#0071E3]/[0.06]"
+        >
+          <Pencil size={15} />
+          {editing ? 'Close editor' : 'Update saved logins'}
+        </button>
       </div>
       {loading && <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#1C1C1E] p-6 text-sm text-[#86868B]">Loading access details…</div>}
       {error && <div role="alert" className="rounded-2xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] p-4 text-sm text-[#C53030] dark:text-[#FF6961]">{error}</div>}
+      {notice && <div role="status" className="rounded-2xl border border-[#30D158]/25 bg-[#30D158]/[0.08] p-4 text-sm text-[#248A3D] dark:text-[#32D74B]">{notice}</div>}
+      {editing && !loading && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
+        <div>
+          <h2 className="font-semibold">Update saved login details</h2>
+          <p className="mt-1 text-xs leading-relaxed text-[#86868B]">
+            These changes update the credentials shown in your portal. Change passwords with your website or email provider first; this form does not change them there. Leave a password blank to keep the saved one.
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="block space-y-1.5 text-xs font-medium">
+            <span>Back-office login email / username</span>
+            <input
+              value={websiteUsername}
+              onChange={(event) => setWebsiteUsername(event.target.value)}
+              autoComplete="username"
+              maxLength={500}
+              className="w-full rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-transparent px-3 py-2.5 text-sm"
+            />
+          </label>
+          <label className="block space-y-1.5 text-xs font-medium">
+            <span>New back-office password</span>
+            <input
+              type="password"
+              value={websitePassword}
+              onChange={(event) => setWebsitePassword(event.target.value)}
+              autoComplete="new-password"
+              maxLength={2048}
+              placeholder={access?.websitePassword ? 'Leave blank to keep saved password' : 'Enter password'}
+              className="w-full rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-transparent px-3 py-2.5 text-sm"
+            />
+          </label>
+          <label className="block space-y-1.5 text-xs font-medium">
+            <span>Email login address</span>
+            <input
+              type="email"
+              value={emailAddress}
+              onChange={(event) => setEmailAddress(event.target.value)}
+              autoComplete="username"
+              maxLength={500}
+              className="w-full rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-transparent px-3 py-2.5 text-sm"
+            />
+          </label>
+          <label className="block space-y-1.5 text-xs font-medium">
+            <span>New email password</span>
+            <input
+              type="password"
+              value={emailPassword}
+              onChange={(event) => setEmailPassword(event.target.value)}
+              autoComplete="new-password"
+              maxLength={2048}
+              placeholder={access?.emailPassword ? 'Leave blank to keep saved password' : 'Enter password'}
+              className="w-full rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-transparent px-3 py-2.5 text-sm"
+            />
+          </label>
+        </div>
+        {mailboxes.length > 0 && <p className="text-xs leading-relaxed text-[#86868B]">
+          Your connected Hostinger inboxes use a separate secure connection. Updating the email login shown here does not change those inbox assignments or their provider passwords.
+        </p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+            <Save size={15} />
+            {saving ? 'Saving…' : 'Save login details'}
+          </button>
+          <button type="button" onClick={cancelEditing} disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-black/[0.1] dark:border-white/[0.12] px-4 py-2.5 text-sm font-semibold">
+            <X size={15} />
+            Cancel
+          </button>
+        </div>
+      </form>}
       {!loading && !error && !access && (
         <div className="rounded-2xl border border-dashed border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] p-8 text-center">
           <KeyRound className="mx-auto mb-3 text-[#86868B]" size={28} />
