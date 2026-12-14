@@ -158,6 +158,68 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
       {loading && <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#1C1C1E] p-6 text-sm text-[#86868B]">Loading access details…</div>}
       {error && <div role="alert" className="rounded-2xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] p-4 text-sm text-[#C53030] dark:text-[#FF6961]">{error}</div>}
       {notice && <div role="status" className="rounded-2xl border border-[#30D158]/25 bg-[#30D158]/[0.08] p-4 text-sm text-[#248A3D] dark:text-[#32D74B]">{notice}</div>}
+      {!loading && !error && !access && (
+        <div className="rounded-2xl border border-dashed border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] p-8 text-center">
+          <KeyRound className="mx-auto mb-3 text-[#86868B]" size={28} />
+          <h2 className="font-semibold">No access details yet</h2>
+          <p className="mt-1 text-sm text-[#86868B]">Your project manager will add your website or email sign-in details here.</p>
+        </div>
+      )}
+      {(access || mailboxes.length > 0) && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {access && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]"><KeyRound size={19} /></div>
+              <div><h2 className="font-semibold">Website back office</h2><p className="text-xs text-[#86868B]">Sign in to your site administration.</p></div>
+            </div>
+            <Credential label="Login email / username" value={access.websiteUsername} keyName="websiteUsername" />
+            <Credential label="Password" value={access.websitePassword} keyName="websitePassword" />
+            {access.websiteUrl ? <a href={access.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0066CC]">
+              Open website back office <ExternalLink size={15} />
+            </a> : <p className="text-xs text-[#86868B]">The back-office link has not been added yet.</p>}
+          </section>}
+
+          <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-[#30D158]/10 text-[#248A3D] dark:text-[#32D74B]"><Mail size={19} /></div>
+              <div><h2 className="font-semibold">Email inbox</h2><p className="text-xs text-[#86868B]">Read and reply without leaving your client portal.</p></div>
+            </div>
+            {emailAccounts.length > 0
+              ? emailAccounts.map((mailbox, index) => (
+                <Credential
+                  key={mailbox.emailAddress.toLowerCase()}
+                  label={mailbox.displayName && mailbox.displayName !== mailbox.emailAddress
+                    ? mailbox.displayName
+                    : `Email ${index + 1}`}
+                  value={mailbox.emailAddress}
+                  keyName={`emailAddress-${index}`}
+                />
+              ))
+              : <Credential label="Email address" value="" keyName="emailAddress" />}
+            {access?.emailPassword
+              ? <Credential label={`Email password${access.emailAddress ? ` · ${access.emailAddress}` : ''}`} value={access.emailPassword} keyName="emailPassword" />
+              : mailboxes.length > 0
+                ? <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.09] bg-black/[0.02] dark:bg-white/[0.03] px-3 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">Mailbox password</div>
+                  <div className="mt-1 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">Managed through the secure Hostinger connection</div>
+                </div>
+                : <Credential label="Email password" value="" keyName="emailPassword" />}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={emailAccounts.length === 0} onClick={() => onNavigate('/portal/mail')} className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                Open inbox <Mail size={15} />
+              </button>
+              {access?.webmailUrl && <a href={access.webmailUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.1] px-4 py-3 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                Open webmail <ExternalLink size={15} />
+              </a>}
+            </div>
+            <p className="text-[11px] leading-relaxed text-[#86868B]">
+              {mailboxes.length > 0 && !access?.emailPassword
+                ? 'Your mailboxes use a secure Hostinger connection. No mailbox password is stored or exposed in this portal.'
+                : 'Your mailbox password is encrypted in storage and sent only to your authenticated client session when this page is opened.'}
+            </p>
+          </section>
+        </div>
+      )}
       {!loading && <form onSubmit={saveCredentials} className="space-y-5 rounded-3xl border border-[#0071E3]/20 bg-white dark:bg-[#1C1C1E] p-6">
         <div>
           <h2 className="font-semibold">Save your website &amp; email logins</h2>
@@ -222,68 +284,6 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
           </button>
         </div>
       </form>}
-      {!loading && !error && !access && (
-        <div className="rounded-2xl border border-dashed border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#1C1C1E] p-8 text-center">
-          <KeyRound className="mx-auto mb-3 text-[#86868B]" size={28} />
-          <h2 className="font-semibold">No access details yet</h2>
-          <p className="mt-1 text-sm text-[#86868B]">Your project manager will add your website or email sign-in details here.</p>
-        </div>
-      )}
-      {(access || mailboxes.length > 0) && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          {access && <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]"><KeyRound size={19} /></div>
-              <div><h2 className="font-semibold">Website back office</h2><p className="text-xs text-[#86868B]">Sign in to your site administration.</p></div>
-            </div>
-            <Credential label="Login email / username" value={access.websiteUsername} keyName="websiteUsername" />
-            <Credential label="Password" value={access.websitePassword} keyName="websitePassword" />
-            {access.websiteUrl ? <a href={access.websiteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0066CC]">
-              Open website back office <ExternalLink size={15} />
-            </a> : <p className="text-xs text-[#86868B]">The back-office link has not been added yet.</p>}
-          </section>}
-
-          <section className="space-y-4 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#1C1C1E] p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-[#30D158]/10 text-[#248A3D] dark:text-[#32D74B]"><Mail size={19} /></div>
-              <div><h2 className="font-semibold">Email inbox</h2><p className="text-xs text-[#86868B]">Read and reply without leaving your client portal.</p></div>
-            </div>
-            {emailAccounts.length > 0
-              ? emailAccounts.map((mailbox, index) => (
-                <Credential
-                  key={mailbox.emailAddress.toLowerCase()}
-                  label={mailbox.displayName && mailbox.displayName !== mailbox.emailAddress
-                    ? mailbox.displayName
-                    : `Email ${index + 1}`}
-                  value={mailbox.emailAddress}
-                  keyName={`emailAddress-${index}`}
-                />
-              ))
-              : <Credential label="Email address" value="" keyName="emailAddress" />}
-            {access?.emailPassword
-              ? <Credential label={`Email password${access.emailAddress ? ` · ${access.emailAddress}` : ''}`} value={access.emailPassword} keyName="emailPassword" />
-              : mailboxes.length > 0
-                ? <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.09] bg-black/[0.02] dark:bg-white/[0.03] px-3 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">Mailbox password</div>
-                  <div className="mt-1 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">Managed through the secure Hostinger connection</div>
-                </div>
-                : <Credential label="Email password" value="" keyName="emailPassword" />}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={emailAccounts.length === 0} onClick={() => onNavigate('/portal/mail')} className="inline-flex items-center gap-2 rounded-xl bg-[#0071E3] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-                Open inbox <Mail size={15} />
-              </button>
-              {access?.webmailUrl && <a href={access.webmailUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.1] px-4 py-3 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                Open webmail <ExternalLink size={15} />
-              </a>}
-            </div>
-            <p className="text-[11px] leading-relaxed text-[#86868B]">
-              {mailboxes.length > 0 && !access?.emailPassword
-                ? 'Your mailboxes use a secure Hostinger connection. No mailbox password is stored or exposed in this portal.'
-                : 'Your mailbox password is encrypted in storage and sent only to your authenticated client session when this page is opened.'}
-            </p>
-          </section>
-        </div>
-      )}
     </div>
   );
 }
