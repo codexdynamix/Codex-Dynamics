@@ -223,8 +223,8 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          <label className="block space-y-1.5 text-xs font-medium">
-            <span>Back-office login email / username</span>
+          <label className="flex flex-col gap-3 text-xs font-medium">
+            <span className="leading-5">Back-office login email / username</span>
             <input
               value={websiteUsername}
               onChange={(event) => setWebsiteUsername(event.target.value)}
@@ -233,8 +233,8 @@ export function PortalAccess({ client, onNavigate }: PortalAccessProps) {
               className="w-full rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-transparent px-3 py-2.5 text-sm"
             />
           </label>
-          <label className="block space-y-1.5 text-xs font-medium">
-            <span>New back-office password</span>
+          <label className="flex flex-col gap-3 text-xs font-medium">
+            <span className="leading-5">New back-office password</span>
             <input
               type="password"
               value={websitePassword}
