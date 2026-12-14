@@ -335,7 +335,7 @@ export function PortalDashboard({ client, onNavigate }: PortalDashboardProps) {
                   <div className="flex items-start justify-between gap-3 mb-2.5">
                     <div>
                       <h3 className="text-base font-semibold text-[#1D1D1F] dark:text-white leading-snug">
-                        {site.name}
+                        {site.name || client.company || site.domain || 'Website'}
                       </h3>
                       <a
                         href={site.websiteUrl}

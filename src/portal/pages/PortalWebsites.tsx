@@ -81,7 +81,9 @@ export function PortalWebsites({ client, onNavigate }: PortalWebsitesProps) {
                 {/* Header: Name, domain, status */}
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div>
-                    <h3 className="text-lg font-semibold text-[#1D1D1F] dark:text-white tracking-tight">{site.name}</h3>
+                    <h3 className="text-lg font-semibold text-[#1D1D1F] dark:text-white tracking-tight">
+                      {site.name || client.company || site.domain || 'Website'}
+                    </h3>
                     <div className="text-xs text-[#0071E3] font-mono mt-1 flex items-center gap-1.5 font-medium">
                       <span>{site.domain}</span>
                       {site.connectorId && <>
